@@ -206,6 +206,7 @@ class CampaignService:
         if not unsubscribe_url_base:
             unsubscribe_url_base = f"{settings.BASE_URL.rstrip('/')}/unsubscribe"
 
+        sending_started = False
         try:
             emails = prefetched_emails
             if emails is None:
@@ -253,6 +254,7 @@ class CampaignService:
                     progress.failed_count = failed
                     await CampaignRepository.update_progress(campaign_id, progress)
 
+            sending_started = True
             results = await EmailService.send_bulk(
                 recipients=emails,
                 subject=subject,
@@ -314,8 +316,37 @@ class CampaignService:
             logger.error(
                 "Campaign execution failed", campaign_id=campaign_id, error=str(e)
             )
-            await CampaignRepository.update_status(campaign_id, CampaignStatus.FAILED)
             await CampaignRepository.clear_progress(campaign_id)
+            now = datetime.now(timezone.utc)
+            retry_window = timedelta(
+                minutes=settings.SCHEDULED_SEND_RETRY_WINDOW_MINUTES
+            )
+            if not sending_started and (
+                scheduled_time is None or now - scheduled_time <= retry_window
+            ):
+                # Nobody got an email yet: keep the campaign scheduled so the
+                # scheduler retries this send (or the later sends) next minute.
+                status = (
+                    CampaignStatus.SCHEDULED
+                    if cls._has_pending_sends(campaign)
+                    else CampaignStatus.FAILED
+                )
+                await CampaignRepository.update_status(campaign_id, status)
+            else:
+                # Emails went out, or the send is too late to retry: mark it
+                # done with the error so nobody gets it twice and later sends run.
+                execution = ExecutionRecord(
+                    scheduled_time=scheduled_time,
+                    subject_used=subject,
+                    started_at=started_at,
+                    completed_at=now,
+                    is_manual_trigger=scheduled_time is None,
+                    error=str(e),
+                )
+                await CampaignRepository.add_execution(
+                    campaign_id, execution, scheduled_time
+                )
+                await cls._update_final_status(campaign_id)
             raise
 
     @classmethod
