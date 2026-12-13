@@ -7,7 +7,7 @@ import pytest
 from bson import ObjectId
 
 from app.clients.user_client import UserServiceAuthError
-from app.models.campaign import CampaignStatus, CampaignUpdate
+from app.models.campaign import CampaignInDB, CampaignStatus, CampaignUpdate
 from app.repositories.campaign_repository import CampaignNotFoundError
 from app.services.campaign_service import CampaignConflictError, CampaignService
 from app.services.email_service import SendResult
@@ -498,6 +498,95 @@ class TestExecuteCampaign:
                         assert call_args[0][2] == datetime(
                             2025, 1, 20, 10, 0, 0, tzinfo=timezone.utc
                         )
+
+    async def test_all_recipients_failing_keeps_campaign_scheduled(
+        self, mock_mongodb, sample_campaign_doc, sample_campaign_data
+    ):
+        """A fully failed send must not stop the campaign's later sends (#132)."""
+        first_send = datetime(2025, 1, 20, 10, 0, 0)
+        failed_run = {
+            "scheduled_time": first_send,
+            "subject_used": "Test Campaign",
+            "started_at": first_send,
+            "sent_count": 0,
+            "failed_count": 2,
+        }
+        before_run = {
+            **sample_campaign_doc,
+            "scheduled_sends": [
+                s.model_dump() for s in sample_campaign_data.scheduled_sends
+            ],
+        }
+        after_run = {
+            **before_run,
+            "executed_times": [first_send],
+            "executions": [failed_run],
+        }
+        mock_mongodb["campaigns"].find_one = AsyncMock(
+            side_effect=[before_run, after_run]
+        )
+        mock_mongodb["campaigns"].update_one = AsyncMock(
+            return_value=MagicMock(matched_count=1)
+        )
+
+        with patch(
+            "app.services.campaign_service.UserServiceClient.get_subscribed_emails",
+            new_callable=AsyncMock,
+            return_value=["a@example.com", "b@example.com"],
+        ):
+            with patch(
+                "app.services.campaign_service.EmailService.send_bulk",
+                new_callable=AsyncMock,
+                return_value=[
+                    SendResult(email="a@example.com", success=False, error="smtp"),
+                    SendResult(email="b@example.com", success=False, error="smtp"),
+                ],
+            ):
+                await CampaignService.execute_campaign(
+                    "507f1f77bcf86cd799439020",
+                    scheduled_time=first_send,
+                    unsubscribe_url_base="http://test.com/unsubscribe",
+                )
+
+        sets = [
+            c[0][1].get("$set", {})
+            for c in mock_mongodb["campaigns"].update_one.call_args_list
+        ]
+        statuses = [s["status"] for s in sets if "status" in s]
+        assert statuses[-1] == CampaignStatus.SCHEDULED.value
+
+    def test_no_sends_left_and_every_run_failed_marks_failed(self, sample_campaign_doc):
+        """With no sends left and every run failed, the campaign is failed."""
+        sample_campaign_doc["executed_times"] = [datetime(2025, 1, 20, 10, 0, 0)]
+        sample_campaign_doc["executions"] = [
+            {
+                "scheduled_time": datetime(2025, 1, 20, 10, 0, 0),
+                "subject_used": "Test Campaign",
+                "started_at": datetime(2025, 1, 20, 10, 0, 0),
+                "sent_count": 0,
+                "failed_count": 2,
+            }
+        ]
+        campaign = CampaignInDB.model_validate(sample_campaign_doc)
+
+        assert CampaignService._decide_status(campaign) == CampaignStatus.FAILED
+
+    def test_run_with_error_counts_as_failed(self, sample_campaign_doc):
+        """A run that crashed (error set, nothing counted) is a failed run."""
+        sample_campaign_doc["executed_times"] = [datetime(2025, 1, 20, 10, 0, 0)]
+        sample_campaign_doc["executions"] = [
+            {
+                "scheduled_time": datetime(2025, 1, 20, 10, 0, 0),
+                "subject_used": "Test Campaign",
+                "started_at": datetime(2025, 1, 20, 10, 0, 0),
+                "sent_count": 0,
+                "failed_count": 0,
+                "error": "User service unavailable",
+            }
+        ]
+        campaign = CampaignInDB.model_validate(sample_campaign_doc)
+
+        assert CampaignService._decide_status(campaign) == CampaignStatus.FAILED
 
 
 class TestTriggerNow:
