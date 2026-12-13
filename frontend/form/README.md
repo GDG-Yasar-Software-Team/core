@@ -15,6 +15,10 @@ cp .env.example .env.local
 bun run dev
 ```
 
+## Tests
+
+Run `bun run test --run` for a single Vitest pass or `bun run test` for watch mode.
+
 ## Environment
 
 ```bash
