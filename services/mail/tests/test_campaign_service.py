@@ -804,29 +804,68 @@ class TestTriggerNow:
         assert any(s.get("status") == CampaignStatus.SCHEDULED.value for s in sets)
         assert any(s.get("current_progress") is None for s in sets)
 
-    async def test_background_execution_failure_cleans_up_campaign_state(self):
-        """Should mark campaign failed and clear progress on background errors."""
+    async def test_background_execution_failure_cleans_up_campaign_state(
+        self, sample_campaign_doc
+    ):
+        """A run left in_progress is released; pending sends keep it scheduled."""
+        stuck = CampaignInDB.model_validate(
+            {**sample_campaign_doc, "status": "in_progress"}
+        )
         with patch(
             "app.services.campaign_service.CampaignService.execute_campaign",
             new_callable=AsyncMock,
             side_effect=Exception("boom"),
         ):
             with patch(
-                "app.services.campaign_service.CampaignRepository.update_status",
+                "app.services.campaign_service.CampaignRepository.get_by_id",
                 new_callable=AsyncMock,
-            ) as mock_update_status:
+                return_value=stuck,
+            ):
                 with patch(
-                    "app.services.campaign_service.CampaignRepository.clear_progress",
+                    "app.services.campaign_service.CampaignRepository.update_status",
                     new_callable=AsyncMock,
-                ) as mock_clear_progress:
+                ) as mock_update_status:
+                    with patch(
+                        "app.services.campaign_service.CampaignRepository.clear_progress",
+                        new_callable=AsyncMock,
+                    ) as mock_clear_progress:
+                        await CampaignService._execute_in_background(
+                            campaign_id="507f1f77bcf86cd799439020",
+                            unsubscribe_url_base="http://test.com/unsubscribe",
+                            prefetched_emails=["user@example.com"],
+                        )
+
+                        mock_update_status.assert_called_once_with(
+                            "507f1f77bcf86cd799439020", CampaignStatus.SCHEDULED
+                        )
+                        mock_clear_progress.assert_called_once()
+
+    async def test_background_failure_keeps_status_already_settled(
+        self, sample_campaign_doc
+    ):
+        """If execute_campaign already settled the status, it is not overwritten."""
+        settled = CampaignInDB.model_validate(sample_campaign_doc)
+        with patch(
+            "app.services.campaign_service.CampaignService.execute_campaign",
+            new_callable=AsyncMock,
+            side_effect=Exception("boom"),
+        ):
+            with patch(
+                "app.services.campaign_service.CampaignRepository.get_by_id",
+                new_callable=AsyncMock,
+                return_value=settled,
+            ):
+                with patch(
+                    "app.services.campaign_service.CampaignRepository.update_status",
+                    new_callable=AsyncMock,
+                ) as mock_update_status:
                     await CampaignService._execute_in_background(
                         campaign_id="507f1f77bcf86cd799439020",
                         unsubscribe_url_base="http://test.com/unsubscribe",
                         prefetched_emails=["user@example.com"],
                     )
 
-                    mock_update_status.assert_called_once()
-                    mock_clear_progress.assert_called_once()
+                    mock_update_status.assert_not_called()
 
 
 class TestRecipientPreview:

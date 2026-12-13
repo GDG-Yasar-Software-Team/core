@@ -444,10 +444,17 @@ class CampaignService:
                 error=str(e),
             )
             try:
-                await CampaignRepository.update_status(
-                    campaign_id, CampaignStatus.FAILED
-                )
-                await CampaignRepository.clear_progress(campaign_id)
+                campaign = await CampaignRepository.get_by_id(campaign_id)
+                # Only release a run still stuck in in_progress; otherwise
+                # execute_campaign already set the right status.
+                if campaign and campaign.status == CampaignStatus.IN_PROGRESS:
+                    status = (
+                        CampaignStatus.SCHEDULED
+                        if cls._has_pending_sends(campaign)
+                        else CampaignStatus.FAILED
+                    )
+                    await CampaignRepository.update_status(campaign_id, status)
+                    await CampaignRepository.clear_progress(campaign_id)
             except Exception as cleanup_error:
                 logger.error(
                     "Failed to cleanup campaign after background failure",
