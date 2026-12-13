@@ -237,7 +237,7 @@ class CampaignService:
                 await CampaignRepository.add_execution(
                     campaign_id, execution, scheduled_time
                 )
-                await cls._update_final_status(campaign)
+                await cls._update_final_status(campaign_id)
                 return TriggerResult(
                     campaign_id=campaign_id,
                     sent_count=0,
@@ -289,8 +289,7 @@ class CampaignService:
                 campaign_id, execution, scheduled_time
             )
 
-            campaign = await CampaignRepository.get_by_id(campaign_id)
-            await cls._update_final_status(campaign)
+            await cls._update_final_status(campaign_id)
 
             progress.sent_count = sent_count
             progress.failed_count = failed_count
@@ -426,36 +425,44 @@ class CampaignService:
                 )
 
     @classmethod
-    async def _update_final_status(cls, campaign: CampaignInDB) -> None:
-        """Update campaign status based on executions and scheduled sends."""
-        campaign = await CampaignRepository.get_by_id(str(campaign.id))
-        if campaign is None:
-            return
-
+    def _has_pending_sends(cls, campaign: CampaignInDB) -> bool:
+        """True if any scheduled send has not been executed yet."""
         executed_times_utc = {
             cls._normalize_datetime(executed) for executed in campaign.executed_times
         }
-        all_executed = all(
-            cls._normalize_datetime(send.time) in executed_times_utc
+        return any(
+            cls._normalize_datetime(send.time) not in executed_times_utc
             for send in campaign.scheduled_sends
         )
 
-        has_failures = any(e.failed_count > 0 for e in campaign.executions)
-        all_failed = (
-            all(e.sent_count == 0 and e.failed_count > 0 for e in campaign.executions)
-            if campaign.executions
-            else False
-        )
+    @classmethod
+    def _decide_status(cls, campaign: CampaignInDB) -> CampaignStatus:
+        """Decide a campaign's status from its pending sends and run history.
 
-        if all_failed:
-            status = CampaignStatus.FAILED
-        elif all_executed or not campaign.scheduled_sends:
-            status = (
-                CampaignStatus.PARTIALLY_COMPLETED
-                if has_failures
-                else CampaignStatus.COMPLETED
+        Pending sends are checked first: one failed run must never stop the
+        campaign's later scheduled sends, because the scheduler only picks up
+        campaigns that are ``scheduled``.
+        """
+        if cls._has_pending_sends(campaign):
+            return CampaignStatus.SCHEDULED
+
+        def run_failed(execution: ExecutionRecord) -> bool:
+            return execution.error is not None or (
+                execution.sent_count == 0 and execution.failed_count > 0
             )
-        else:
-            status = CampaignStatus.SCHEDULED
 
-        await CampaignRepository.update_status(str(campaign.id), status)
+        if campaign.executions and all(run_failed(e) for e in campaign.executions):
+            return CampaignStatus.FAILED
+        if any(e.failed_count > 0 or e.error is not None for e in campaign.executions):
+            return CampaignStatus.PARTIALLY_COMPLETED
+        return CampaignStatus.COMPLETED
+
+    @classmethod
+    async def _update_final_status(cls, campaign_id: str) -> None:
+        """Update campaign status based on executions and scheduled sends."""
+        campaign = await CampaignRepository.get_by_id(campaign_id)
+        if campaign is None:
+            return
+
+        status = cls._decide_status(campaign)
+        await CampaignRepository.update_status(campaign_id, status)

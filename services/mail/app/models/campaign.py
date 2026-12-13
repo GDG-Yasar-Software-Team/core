@@ -40,6 +40,7 @@ class ExecutionRecord(BaseModel):
     recipient_emails: list[str] = Field(default_factory=list)
     failed_emails: list[str] = Field(default_factory=list)
     is_manual_trigger: bool = False
+    error: str | None = None  # Set when the run crashed instead of finishing
 
     @field_validator("scheduled_time", "started_at", "completed_at")
     @classmethod
