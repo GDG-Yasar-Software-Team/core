@@ -266,6 +266,19 @@ class TestRecordFormSubmission:
             assert response.status_code == 400
             assert response.json()["detail"] == "Invalid form ID format"
 
+    def test_returns_400_end_to_end_when_form_id_invalid(
+        self, sync_client, valid_api_token, mock_mongodb
+    ):
+        """POST returns 400 through real service and repository for invalid form_id."""
+        response = sync_client.post(
+            "/users/by-email/user1@example.com/forms/invalid-id",
+            headers={"X-API-Token": valid_api_token},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Invalid form ID format"
+        mock_mongodb["users"].update_one.assert_not_called()
+
 
 class TestRecordMailReceived:
     """Tests for POST /users/by-email/{email}/mails/{mail_id}."""
@@ -312,3 +325,16 @@ class TestRecordMailReceived:
 
             assert response.status_code == 400
             assert response.json()["detail"] == "Invalid mail ID format"
+
+    def test_returns_400_end_to_end_when_mail_id_invalid(
+        self, sync_client, valid_api_token, mock_mongodb
+    ):
+        """POST returns 400 through real service and repository for invalid mail_id."""
+        response = sync_client.post(
+            "/users/by-email/user1@example.com/mails/invalid-id",
+            headers={"X-API-Token": valid_api_token},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Invalid mail ID format"
+        mock_mongodb["users"].update_one.assert_not_called()
