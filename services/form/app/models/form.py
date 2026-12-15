@@ -1,8 +1,9 @@
+import re
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .common import PyObjectId
 
@@ -25,6 +26,16 @@ class FieldValidation(BaseModel):
     min_value: int | None = None
     max_value: int | None = None
     pattern: str | None = None  # Regex pattern
+
+    @field_validator("pattern")
+    @classmethod
+    def validate_pattern(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                re.compile(value)
+            except re.error as exc:
+                raise ValueError("Invalid regex pattern") from exc
+        return value
 
 
 class FieldCondition(BaseModel):
