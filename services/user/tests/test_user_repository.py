@@ -4,14 +4,14 @@ from datetime import datetime
 from unittest.mock import MagicMock
 
 import pytest
-from bson import ObjectId
-
 from app.repositories.user_repository import (
     DuplicateEmailError,
     InvalidObjectIdError,
     UserNotFoundError,
     UserRepository,
 )
+from bson import ObjectId
+
 from tests.conftest import create_async_cursor
 
 

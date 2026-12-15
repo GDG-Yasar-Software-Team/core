@@ -3,7 +3,6 @@
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
-
 from app.models.user import SubscribedEmailsResponse, UserResponse
 from app.repositories.user_repository import (
     DuplicateEmailError,

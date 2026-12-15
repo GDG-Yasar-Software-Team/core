@@ -25,8 +25,6 @@ class DuplicateEmailError(Exception):
 class InvalidObjectIdError(Exception):
     """Raised when an invalid MongoDB ObjectId string is provided."""
 
-    pass
-
 
 class UserRepository:
     @classmethod
