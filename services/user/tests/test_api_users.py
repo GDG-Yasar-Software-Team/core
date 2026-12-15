@@ -5,7 +5,11 @@ from unittest.mock import AsyncMock, patch
 
 
 from app.models.user import SubscribedEmailsResponse, UserResponse
-from app.repositories.user_repository import DuplicateEmailError, UserNotFoundError
+from app.repositories.user_repository import (
+    DuplicateEmailError,
+    InvalidObjectIdError,
+    UserNotFoundError,
+)
 
 
 class TestAuth:
@@ -248,6 +252,21 @@ class TestRecordFormSubmission:
 
             assert response.status_code == 404
 
+    def test_returns_400_when_form_id_invalid(self, sync_client, valid_api_token):
+        """POST returns 400 when form_id is not a valid ObjectId."""
+        with patch(
+            "app.services.user_service.UserService.record_form_submission",
+            new_callable=AsyncMock,
+            side_effect=InvalidObjectIdError("Invalid form ID format: invalid-id"),
+        ):
+            response = sync_client.post(
+                "/users/by-email/user1@example.com/forms/invalid-id",
+                headers={"X-API-Token": valid_api_token},
+            )
+
+            assert response.status_code == 400
+            assert response.json()["detail"] == "Invalid form ID format"
+
 
 class TestRecordMailReceived:
     """Tests for POST /users/by-email/{email}/mails/{mail_id}."""
@@ -279,3 +298,18 @@ class TestRecordMailReceived:
             )
 
             assert response.status_code == 404
+
+    def test_returns_400_when_mail_id_invalid(self, sync_client, valid_api_token):
+        """POST returns 400 when mail_id is not a valid ObjectId."""
+        with patch(
+            "app.services.user_service.UserService.record_mail_received",
+            new_callable=AsyncMock,
+            side_effect=InvalidObjectIdError("Invalid mail ID format: invalid-id"),
+        ):
+            response = sync_client.post(
+                "/users/by-email/user1@example.com/mails/invalid-id",
+                headers={"X-API-Token": valid_api_token},
+            )
+
+            assert response.status_code == 400
+            assert response.json()["detail"] == "Invalid mail ID format"

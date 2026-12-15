@@ -22,6 +22,12 @@ class DuplicateEmailError(Exception):
     pass
 
 
+class InvalidObjectIdError(Exception):
+    """Raised when an invalid MongoDB ObjectId string is provided."""
+
+    pass
+
+
 class UserRepository:
     @classmethod
     def _get_collection(cls):
@@ -166,6 +172,10 @@ class UserRepository:
     @classmethod
     async def add_submitted_form(cls, email: str, form_id: str) -> None:
         """Add a form ID to user's submitted_form_ids idempotently."""
+        if not ObjectId.is_valid(form_id):
+            logger.warning("Invalid form ID format", email=email, form_id=form_id)
+            raise InvalidObjectIdError(f"Invalid form ID format: {form_id}")
+
         collection = cls._get_collection()
         form_object_id = ObjectId(form_id)
         normalized_email = normalize_email(email)
@@ -197,6 +207,10 @@ class UserRepository:
     @classmethod
     async def add_received_mail(cls, email: str, mail_id: str) -> None:
         """Add a mail ID to user's received_mail_ids idempotently."""
+        if not ObjectId.is_valid(mail_id):
+            logger.warning("Invalid mail ID format", email=email, mail_id=mail_id)
+            raise InvalidObjectIdError(f"Invalid mail ID format: {mail_id}")
+
         collection = cls._get_collection()
         mail_object_id = ObjectId(mail_id)
         normalized_email = normalize_email(email)
