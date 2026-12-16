@@ -1,13 +1,13 @@
 """Tests for campaign service."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from bson import ObjectId
 
 from app.clients.user_client import UserServiceAuthError
-from app.models.campaign import CampaignStatus, CampaignUpdate
+from app.models.campaign import CampaignInDB, CampaignStatus, CampaignUpdate
 from app.repositories.campaign_repository import CampaignNotFoundError
 from app.services.campaign_service import CampaignConflictError, CampaignService
 from app.services.email_service import SendResult
@@ -369,8 +369,8 @@ class TestExecuteCampaign:
     async def test_exception_path_sets_status_failed_and_re_raises(
         self, mock_mongodb, sample_campaign_doc
     ):
-        """Should set campaign status to FAILED and re-raise on exception."""
-        sample_campaign_doc["executed_times"] = []
+        """Should set status FAILED and re-raise when no scheduled sends are left."""
+        sample_campaign_doc["executed_times"] = [datetime(2025, 1, 20, 10, 0, 0)]
         mock_mongodb["campaigns"].find_one = AsyncMock(return_value=sample_campaign_doc)
         mock_mongodb["campaigns"].update_one = AsyncMock(
             return_value=MagicMock(matched_count=1)
@@ -396,6 +396,33 @@ class TestExecuteCampaign:
                 c for c in status_updates if c[0][1]["$set"]["status"] == "failed"
             ]
             assert len(failed_calls) >= 1
+
+    async def test_manual_crash_with_pending_sends_keeps_scheduled(
+        self, mock_mongodb, sample_campaign_doc
+    ):
+        """A crashed manual run must not stop the scheduled sends still to come."""
+        mock_mongodb["campaigns"].find_one = AsyncMock(return_value=sample_campaign_doc)
+        mock_mongodb["campaigns"].update_one = AsyncMock(
+            return_value=MagicMock(matched_count=1)
+        )
+
+        with patch(
+            "app.services.campaign_service.UserServiceClient.get_subscribed_emails",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("User service unavailable"),
+        ):
+            with pytest.raises(RuntimeError, match="User service unavailable"):
+                await CampaignService.execute_campaign(
+                    "507f1f77bcf86cd799439020",
+                    unsubscribe_url_base="http://test.com/unsubscribe",
+                )
+
+        sets = [
+            c[0][1].get("$set", {})
+            for c in mock_mongodb["campaigns"].update_one.call_args_list
+        ]
+        statuses = [s["status"] for s in sets if "status" in s]
+        assert statuses[-1] == CampaignStatus.SCHEDULED.value
 
     async def test_partial_failures_produce_expected_counts_and_status_flow(
         self, mock_mongodb, sample_campaign_doc
@@ -498,6 +525,207 @@ class TestExecuteCampaign:
                         assert call_args[0][2] == datetime(
                             2025, 1, 20, 10, 0, 0, tzinfo=timezone.utc
                         )
+
+    async def test_all_recipients_failing_keeps_campaign_scheduled(
+        self, mock_mongodb, sample_campaign_doc, sample_campaign_data
+    ):
+        """A fully failed send must not stop the campaign's later sends (#132)."""
+        first_send = datetime(2025, 1, 20, 10, 0, 0)
+        failed_run = {
+            "scheduled_time": first_send,
+            "subject_used": "Test Campaign",
+            "started_at": first_send,
+            "sent_count": 0,
+            "failed_count": 2,
+        }
+        before_run = {
+            **sample_campaign_doc,
+            "scheduled_sends": [
+                s.model_dump() for s in sample_campaign_data.scheduled_sends
+            ],
+        }
+        after_run = {
+            **before_run,
+            "executed_times": [first_send],
+            "executions": [failed_run],
+        }
+        mock_mongodb["campaigns"].find_one = AsyncMock(
+            side_effect=[before_run, after_run]
+        )
+        mock_mongodb["campaigns"].update_one = AsyncMock(
+            return_value=MagicMock(matched_count=1)
+        )
+
+        with patch(
+            "app.services.campaign_service.UserServiceClient.get_subscribed_emails",
+            new_callable=AsyncMock,
+            return_value=["a@example.com", "b@example.com"],
+        ):
+            with patch(
+                "app.services.campaign_service.EmailService.send_bulk",
+                new_callable=AsyncMock,
+                return_value=[
+                    SendResult(email="a@example.com", success=False, error="smtp"),
+                    SendResult(email="b@example.com", success=False, error="smtp"),
+                ],
+            ):
+                await CampaignService.execute_campaign(
+                    "507f1f77bcf86cd799439020",
+                    scheduled_time=first_send,
+                    unsubscribe_url_base="http://test.com/unsubscribe",
+                )
+
+        sets = [
+            c[0][1].get("$set", {})
+            for c in mock_mongodb["campaigns"].update_one.call_args_list
+        ]
+        statuses = [s["status"] for s in sets if "status" in s]
+        assert statuses[-1] == CampaignStatus.SCHEDULED.value
+
+    def test_no_sends_left_and_every_run_failed_marks_failed(self, sample_campaign_doc):
+        """With no sends left and every run failed, the campaign is failed."""
+        sample_campaign_doc["executed_times"] = [datetime(2025, 1, 20, 10, 0, 0)]
+        sample_campaign_doc["executions"] = [
+            {
+                "scheduled_time": datetime(2025, 1, 20, 10, 0, 0),
+                "subject_used": "Test Campaign",
+                "started_at": datetime(2025, 1, 20, 10, 0, 0),
+                "sent_count": 0,
+                "failed_count": 2,
+            }
+        ]
+        campaign = CampaignInDB.model_validate(sample_campaign_doc)
+
+        assert CampaignService._decide_status(campaign) == CampaignStatus.FAILED
+
+    def test_run_with_error_counts_as_failed(self, sample_campaign_doc):
+        """A run that crashed (error set, nothing counted) is a failed run."""
+        sample_campaign_doc["executed_times"] = [datetime(2025, 1, 20, 10, 0, 0)]
+        sample_campaign_doc["executions"] = [
+            {
+                "scheduled_time": datetime(2025, 1, 20, 10, 0, 0),
+                "subject_used": "Test Campaign",
+                "started_at": datetime(2025, 1, 20, 10, 0, 0),
+                "sent_count": 0,
+                "failed_count": 0,
+                "error": "User service unavailable",
+            }
+        ]
+        campaign = CampaignInDB.model_validate(sample_campaign_doc)
+
+        assert CampaignService._decide_status(campaign) == CampaignStatus.FAILED
+
+    async def test_crash_before_sending_within_window_is_retried(
+        self, mock_mongodb, sample_campaign_doc
+    ):
+        """A crash before any email went out leaves the send for the scheduler to retry."""
+        recent_send = datetime.now(timezone.utc) - timedelta(minutes=5)
+        sample_campaign_doc["scheduled_sends"] = [
+            {"time": recent_send, "subject": None}
+        ]
+        mock_mongodb["campaigns"].find_one = AsyncMock(return_value=sample_campaign_doc)
+        mock_mongodb["campaigns"].update_one = AsyncMock(
+            return_value=MagicMock(matched_count=1)
+        )
+
+        with patch(
+            "app.services.campaign_service.UserServiceClient.get_subscribed_emails",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("User service unavailable"),
+        ):
+            with pytest.raises(RuntimeError, match="User service unavailable"):
+                await CampaignService.execute_campaign(
+                    "507f1f77bcf86cd799439020",
+                    scheduled_time=recent_send,
+                    unsubscribe_url_base="http://test.com/unsubscribe",
+                )
+
+        updates = [c[0][1] for c in mock_mongodb["campaigns"].update_one.call_args_list]
+        statuses = [
+            u["$set"]["status"] for u in updates if "status" in u.get("$set", {})
+        ]
+        assert statuses[-1] == CampaignStatus.SCHEDULED.value
+        assert not any("$push" in u for u in updates), "send must not be marked done"
+
+    async def test_crash_before_sending_past_window_is_recorded(
+        self, mock_mongodb, sample_campaign_doc, sample_campaign_data
+    ):
+        """A send too late to retry is recorded so the later sends still run."""
+        old_send = datetime(2025, 1, 20, 10, 0, 0)
+        before_run = {
+            **sample_campaign_doc,
+            "scheduled_sends": [
+                s.model_dump() for s in sample_campaign_data.scheduled_sends
+            ],
+        }
+        after_run = {
+            **before_run,
+            "executed_times": [old_send],
+        }
+        mock_mongodb["campaigns"].find_one = AsyncMock(
+            side_effect=[before_run, after_run]
+        )
+        mock_mongodb["campaigns"].update_one = AsyncMock(
+            return_value=MagicMock(matched_count=1)
+        )
+
+        with patch(
+            "app.services.campaign_service.UserServiceClient.get_subscribed_emails",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("User service unavailable"),
+        ):
+            with pytest.raises(RuntimeError, match="User service unavailable"):
+                await CampaignService.execute_campaign(
+                    "507f1f77bcf86cd799439020",
+                    scheduled_time=old_send,
+                    unsubscribe_url_base="http://test.com/unsubscribe",
+                )
+
+        updates = [c[0][1] for c in mock_mongodb["campaigns"].update_one.call_args_list]
+        pushes = [u for u in updates if "$push" in u]
+        assert len(pushes) == 1
+        assert pushes[0]["$push"]["executions"]["error"] == "User service unavailable"
+        statuses = [
+            u["$set"]["status"] for u in updates if "status" in u.get("$set", {})
+        ]
+        assert statuses[-1] == CampaignStatus.SCHEDULED.value
+
+    async def test_crash_after_sending_started_is_recorded_not_retried(
+        self, mock_mongodb, sample_campaign_doc, sample_emails
+    ):
+        """A crash mid-send is recorded even inside the retry window, so nobody gets it twice."""
+        recent_send = datetime.now(timezone.utc) - timedelta(minutes=5)
+        sample_campaign_doc["scheduled_sends"] = [
+            {"time": recent_send, "subject": None}
+        ]
+        mock_mongodb["campaigns"].find_one = AsyncMock(return_value=sample_campaign_doc)
+        mock_mongodb["campaigns"].update_one = AsyncMock(
+            return_value=MagicMock(matched_count=1)
+        )
+
+        with (
+            patch(
+                "app.services.campaign_service.UserServiceClient.get_subscribed_emails",
+                new_callable=AsyncMock,
+                return_value=sample_emails,
+            ),
+            patch(
+                "app.services.campaign_service.EmailService.send_bulk",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("SMTP connection lost"),
+            ),
+        ):
+            with pytest.raises(RuntimeError, match="SMTP connection lost"):
+                await CampaignService.execute_campaign(
+                    "507f1f77bcf86cd799439020",
+                    scheduled_time=recent_send,
+                    unsubscribe_url_base="http://test.com/unsubscribe",
+                )
+
+        updates = [c[0][1] for c in mock_mongodb["campaigns"].update_one.call_args_list]
+        pushes = [u for u in updates if "$push" in u]
+        assert len(pushes) == 1, "send must be marked done"
+        assert pushes[0]["$push"]["executions"]["error"] == "SMTP connection lost"
 
 
 class TestTriggerNow:
@@ -613,29 +841,68 @@ class TestTriggerNow:
         assert any(s.get("status") == CampaignStatus.SCHEDULED.value for s in sets)
         assert any(s.get("current_progress") is None for s in sets)
 
-    async def test_background_execution_failure_cleans_up_campaign_state(self):
-        """Should mark campaign failed and clear progress on background errors."""
+    async def test_background_execution_failure_cleans_up_campaign_state(
+        self, sample_campaign_doc
+    ):
+        """A run left in_progress is released; pending sends keep it scheduled."""
+        stuck = CampaignInDB.model_validate(
+            {**sample_campaign_doc, "status": "in_progress"}
+        )
         with patch(
             "app.services.campaign_service.CampaignService.execute_campaign",
             new_callable=AsyncMock,
             side_effect=Exception("boom"),
         ):
             with patch(
-                "app.services.campaign_service.CampaignRepository.update_status",
+                "app.services.campaign_service.CampaignRepository.get_by_id",
                 new_callable=AsyncMock,
-            ) as mock_update_status:
+                return_value=stuck,
+            ):
                 with patch(
-                    "app.services.campaign_service.CampaignRepository.clear_progress",
+                    "app.services.campaign_service.CampaignRepository.update_status",
                     new_callable=AsyncMock,
-                ) as mock_clear_progress:
+                ) as mock_update_status:
+                    with patch(
+                        "app.services.campaign_service.CampaignRepository.clear_progress",
+                        new_callable=AsyncMock,
+                    ) as mock_clear_progress:
+                        await CampaignService._execute_in_background(
+                            campaign_id="507f1f77bcf86cd799439020",
+                            unsubscribe_url_base="http://test.com/unsubscribe",
+                            prefetched_emails=["user@example.com"],
+                        )
+
+                        mock_update_status.assert_called_once_with(
+                            "507f1f77bcf86cd799439020", CampaignStatus.SCHEDULED
+                        )
+                        mock_clear_progress.assert_called_once()
+
+    async def test_background_failure_keeps_status_already_settled(
+        self, sample_campaign_doc
+    ):
+        """If execute_campaign already settled the status, it is not overwritten."""
+        settled = CampaignInDB.model_validate(sample_campaign_doc)
+        with patch(
+            "app.services.campaign_service.CampaignService.execute_campaign",
+            new_callable=AsyncMock,
+            side_effect=Exception("boom"),
+        ):
+            with patch(
+                "app.services.campaign_service.CampaignRepository.get_by_id",
+                new_callable=AsyncMock,
+                return_value=settled,
+            ):
+                with patch(
+                    "app.services.campaign_service.CampaignRepository.update_status",
+                    new_callable=AsyncMock,
+                ) as mock_update_status:
                     await CampaignService._execute_in_background(
                         campaign_id="507f1f77bcf86cd799439020",
                         unsubscribe_url_base="http://test.com/unsubscribe",
                         prefetched_emails=["user@example.com"],
                     )
 
-                    mock_update_status.assert_called_once()
-                    mock_clear_progress.assert_called_once()
+                    mock_update_status.assert_not_called()
 
 
 class TestRecipientPreview:

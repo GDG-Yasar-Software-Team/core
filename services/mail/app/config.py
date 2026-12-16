@@ -35,6 +35,8 @@ class Settings(BaseSettings):
 
     # Scheduler Configuration
     SCHEDULER_CHECK_INTERVAL_MINUTES: int = 1
+    # Minutes a scheduled send that crashed before sending is retried (0 = never)
+    SCHEDULED_SEND_RETRY_WINDOW_MINUTES: int = 120
 
     # Admin Authentication
     ADMIN_API_TOKEN: str = ""
