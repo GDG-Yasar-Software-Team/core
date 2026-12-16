@@ -316,7 +316,6 @@ class CampaignService:
             logger.error(
                 "Campaign execution failed", campaign_id=campaign_id, error=str(e)
             )
-            await CampaignRepository.clear_progress(campaign_id)
             now = datetime.now(timezone.utc)
             retry_window = timedelta(
                 minutes=settings.SCHEDULED_SEND_RETRY_WINDOW_MINUTES
@@ -347,6 +346,9 @@ class CampaignService:
                     campaign_id, execution, scheduled_time
                 )
                 await cls._update_final_status(campaign_id)
+            # Clear progress last: stale recovery needs it to find this run
+            # if one of the writes above fails.
+            await CampaignRepository.clear_progress(campaign_id)
             raise
 
     @classmethod

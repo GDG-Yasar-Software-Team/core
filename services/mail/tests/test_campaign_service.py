@@ -690,6 +690,43 @@ class TestExecuteCampaign:
         ]
         assert statuses[-1] == CampaignStatus.SCHEDULED.value
 
+    async def test_crash_after_sending_started_is_recorded_not_retried(
+        self, mock_mongodb, sample_campaign_doc, sample_emails
+    ):
+        """A crash mid-send is recorded even inside the retry window, so nobody gets it twice."""
+        recent_send = datetime.now(timezone.utc) - timedelta(minutes=5)
+        sample_campaign_doc["scheduled_sends"] = [
+            {"time": recent_send, "subject": None}
+        ]
+        mock_mongodb["campaigns"].find_one = AsyncMock(return_value=sample_campaign_doc)
+        mock_mongodb["campaigns"].update_one = AsyncMock(
+            return_value=MagicMock(matched_count=1)
+        )
+
+        with (
+            patch(
+                "app.services.campaign_service.UserServiceClient.get_subscribed_emails",
+                new_callable=AsyncMock,
+                return_value=sample_emails,
+            ),
+            patch(
+                "app.services.campaign_service.EmailService.send_bulk",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("SMTP connection lost"),
+            ),
+        ):
+            with pytest.raises(RuntimeError, match="SMTP connection lost"):
+                await CampaignService.execute_campaign(
+                    "507f1f77bcf86cd799439020",
+                    scheduled_time=recent_send,
+                    unsubscribe_url_base="http://test.com/unsubscribe",
+                )
+
+        updates = [c[0][1] for c in mock_mongodb["campaigns"].update_one.call_args_list]
+        pushes = [u for u in updates if "$push" in u]
+        assert len(pushes) == 1, "send must be marked done"
+        assert pushes[0]["$push"]["executions"]["error"] == "SMTP connection lost"
+
 
 class TestTriggerNow:
     """Tests for immediate trigger."""
