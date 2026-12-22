@@ -6,11 +6,17 @@ from app.utils.logger import logger
 
 
 class EventService:
+    @staticmethod
+    def _ensure_future_date(date: datetime) -> None:
+        """Raise ValueError unless the (UTC-aware) event date is in the future."""
+        if date <= datetime.now(timezone.utc):
+            logger.warning("Rejected event date not in the future", date=str(date))
+            raise ValueError("Event date must be in the future")
+
     @classmethod
     async def create_event(cls, data: EventCreate) -> str:
         """Create a new event after validating the event date is in the future."""
-        if data.date <= datetime.now(timezone.utc):
-            raise ValueError("Event date must be in the future")
+        cls._ensure_future_date(data.date)
 
         logger.info("Creating event", title=data.title, date=str(data.date))
         return await EventRepository.create(data)
@@ -25,7 +31,13 @@ class EventService:
 
     @classmethod
     async def update_event(cls, event_id: str, update: EventUpdate) -> EventResponse:
-        """Update an event. Raises EventNotFoundError if not found."""
+        """Update an event. Raises EventNotFoundError if not found.
+
+        Raises ValueError if a new date is provided and is not in the future.
+        """
+        if update.date is not None:
+            cls._ensure_future_date(update.date)
+
         db_event = await EventRepository.update(event_id, update)
         logger.info("Event updated via service", event_id=event_id)
         return EventResponse.from_db(db_event)

@@ -1,6 +1,6 @@
 """Tests for event models."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from bson import ObjectId
@@ -447,3 +447,81 @@ class TestEventResponse:
         response = EventResponse.from_db(db_event)
         assert response.event_type == "general"
         assert response.tags == []
+
+
+class TestDatetimeUtcNormalization:
+    """Tests that event datetimes are always normalized to UTC (issue #147)."""
+
+    _base = {
+        "title": "GDG DevFest 2025",
+        "description": "Annual developer festival.",
+        "place": "Yaşar University",
+        "event_type": "conference",
+    }
+
+    def _db_doc(self, **kwargs) -> dict:
+        doc = {
+            "_id": ObjectId("507f1f77bcf86cd799439011"),
+            **self._base,
+            "date": datetime(2099, 11, 15, 10, 0, 0),
+            "created_at": datetime(2025, 1, 1, 0, 0, 0),
+            "updated_at": datetime(2025, 1, 2, 0, 0, 0),
+        }
+        doc.update(kwargs)
+        return doc
+
+    def test_event_create_naive_date_becomes_utc(self):
+        """Naive date on EventCreate is interpreted as UTC."""
+        event = EventCreate(**self._base, date=datetime(2099, 11, 15, 10, 0, 0))
+        assert event.date == datetime(2099, 11, 15, 10, 0, 0, tzinfo=timezone.utc)
+        assert event.date.utcoffset() == timedelta(0)
+
+    def test_event_create_offset_date_converted_to_utc(self):
+        """+03:00 date on EventCreate is converted to UTC, not just kept equal."""
+        event = EventCreate(**self._base, date="2099-11-15T13:00:00+03:00")
+        assert event.date == datetime(2099, 11, 15, 10, 0, 0, tzinfo=timezone.utc)
+        assert event.date.utcoffset() == timedelta(0)
+
+    def test_event_update_naive_date_becomes_utc(self):
+        """Naive date on EventUpdate is interpreted as UTC."""
+        update = EventUpdate(date=datetime(2099, 11, 15, 10, 0, 0))
+        assert update.date == datetime(2099, 11, 15, 10, 0, 0, tzinfo=timezone.utc)
+        assert update.date.utcoffset() == timedelta(0)
+
+    def test_event_update_offset_date_converted_to_utc(self):
+        """+03:00 date on EventUpdate is converted to UTC."""
+        update = EventUpdate(date="2099-11-15T13:00:00+03:00")
+        assert update.date == datetime(2099, 11, 15, 10, 0, 0, tzinfo=timezone.utc)
+        assert update.date.utcoffset() == timedelta(0)
+
+    def test_event_update_without_date_stays_none(self):
+        """EventUpdate without a date keeps date as None."""
+        update = EventUpdate(title="New Title")
+        assert update.date is None
+
+    def test_event_in_db_naive_datetimes_become_utc(self):
+        """Naive datetimes from MongoDB become timezone-aware UTC."""
+        event = EventInDB(**self._db_doc())
+        for value in (event.date, event.created_at, event.updated_at):
+            assert value.tzinfo is not None
+            assert value.utcoffset() == timedelta(0)
+        assert event.date == datetime(2099, 11, 15, 10, 0, 0, tzinfo=timezone.utc)
+
+    def test_event_in_db_offset_datetimes_converted_to_utc(self):
+        """Offset-aware datetimes on EventInDB are converted to UTC."""
+        tz = timezone(timedelta(hours=3))
+        event = EventInDB(
+            **self._db_doc(
+                date=datetime(2099, 11, 15, 13, 0, 0, tzinfo=tz),
+                created_at=datetime(2025, 1, 1, 3, 0, 0, tzinfo=tz),
+                updated_at=datetime(2025, 1, 2, 3, 0, 0, tzinfo=tz),
+            )
+        )
+        for value in (event.date, event.created_at, event.updated_at):
+            assert value.utcoffset() == timedelta(0)
+        assert event.created_at == datetime(2025, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+
+    def test_event_in_db_updated_at_none_stays_none(self):
+        """EventInDB keeps updated_at as None when absent."""
+        event = EventInDB(**self._db_doc(updated_at=None))
+        assert event.updated_at is None

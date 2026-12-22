@@ -217,3 +217,68 @@ class TestListEvents:
             await EventService.list_events(limit=10, offset=5)
 
             mock_list.assert_called_once_with(limit=10, offset=5)
+
+
+class TestUpdateEventDateValidation:
+    """Tests that update_event rejects past dates like create_event (issue #147)."""
+
+    async def test_raises_value_error_for_past_date(self, mock_mongodb):
+        """update_event with a past date raises and never reaches the repository."""
+        with patch(
+            "app.services.event_service.EventRepository.update",
+            new_callable=AsyncMock,
+        ) as mock_update:
+            update = EventUpdate(
+                date=datetime(2020, 1, 1, 10, 0, 0, tzinfo=timezone.utc)
+            )
+            with pytest.raises(ValueError, match="Event date must be in the future"):
+                await EventService.update_event("507f1f77bcf86cd799439011", update)
+
+            mock_update.assert_not_called()
+
+    async def test_raises_value_error_for_naive_past_date(self, mock_mongodb):
+        """A naive past date is treated as UTC and rejected, not a TypeError."""
+        with patch(
+            "app.services.event_service.EventRepository.update",
+            new_callable=AsyncMock,
+        ) as mock_update:
+            update = EventUpdate(date=datetime(2020, 1, 1, 10, 0, 0))
+            with pytest.raises(ValueError, match="Event date must be in the future"):
+                await EventService.update_event("507f1f77bcf86cd799439011", update)
+
+            mock_update.assert_not_called()
+
+    async def test_future_date_update_succeeds(self, mock_mongodb):
+        """update_event with a future date delegates to the repository."""
+        new_date = datetime(2099, 12, 1, 10, 0, 0, tzinfo=timezone.utc)
+        db_event = _make_db_event(date=new_date)
+
+        with patch(
+            "app.services.event_service.EventRepository.update",
+            new_callable=AsyncMock,
+            return_value=db_event,
+        ) as mock_update:
+            update = EventUpdate(date=new_date)
+            response = await EventService.update_event(
+                "507f1f77bcf86cd799439011", update
+            )
+
+            mock_update.assert_awaited_once()
+            assert response.date == new_date
+
+    async def test_update_without_date_still_works(self, mock_mongodb):
+        """update_event without a date skips the date check."""
+        db_event = _make_db_event(title="Renamed")
+
+        with patch(
+            "app.services.event_service.EventRepository.update",
+            new_callable=AsyncMock,
+            return_value=db_event,
+        ) as mock_update:
+            update = EventUpdate(title="Renamed")
+            response = await EventService.update_event(
+                "507f1f77bcf86cd799439011", update
+            )
+
+            mock_update.assert_awaited_once()
+            assert response.title == "Renamed"
