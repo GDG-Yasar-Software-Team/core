@@ -1,8 +1,22 @@
 from datetime import datetime, timezone
+from typing import overload
 
 from pydantic import BaseModel, Field, field_validator
 
 from app.models.common import PyObjectId
+
+
+@overload
+def to_utc(value: datetime) -> datetime: ...
+@overload
+def to_utc(value: None) -> None: ...
+def to_utc(value: datetime | None) -> datetime | None:
+    """Normalize a datetime to UTC; naive values are interpreted as UTC."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 class Speaker(BaseModel):
@@ -21,6 +35,11 @@ class EventCreate(BaseModel):
     registration_form_url: str | None = None
     image_url: str | None = None
     event_type: str = Field(min_length=1, max_length=100)
+
+    @field_validator("date")
+    @classmethod
+    def normalize_date_to_utc(cls, v: datetime) -> datetime:
+        return to_utc(v)
 
     @field_validator("tags")
     @classmethod
@@ -42,6 +61,11 @@ class EventUpdate(BaseModel):
     image_url: str | None = None
     registration_form_url: str | None = None
     event_type: str | None = Field(default=None, min_length=1, max_length=100)
+
+    @field_validator("date")
+    @classmethod
+    def normalize_date_to_utc(cls, v: datetime | None) -> datetime | None:
+        return to_utc(v)
 
     @field_validator("tags")
     @classmethod
@@ -70,6 +94,11 @@ class EventInDB(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True, "arbitrary_types_allowed": True}
+
+    @field_validator("date", "created_at", "updated_at")
+    @classmethod
+    def normalize_datetimes_to_utc(cls, v: datetime | None) -> datetime | None:
+        return to_utc(v)
 
 
 class EventResponse(BaseModel):

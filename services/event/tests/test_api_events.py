@@ -1,10 +1,13 @@
 """Tests for events API endpoints."""
 
-from datetime import datetime, timezone
-from unittest.mock import AsyncMock, patch
+from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from bson import ObjectId
 
 from app.models.event import EventResponse, Speaker
 from app.repositories.event_repository import EventNotFoundError
+from tests.conftest import create_async_cursor
 
 
 class TestAuth:
@@ -337,3 +340,108 @@ class TestListEvents:
 
             assert response.status_code == 200
             assert response.json() == []
+
+
+class TestEventDatetimeUtc:
+    """End-to-end datetime handling without mocking EventService (issue #147)."""
+
+    _event_body = {
+        "title": "GDG DevFest 2025",
+        "description": "Annual developer festival.",
+        "place": "Yaşar University",
+        "event_type": "conference",
+    }
+
+    def test_post_naive_future_date_201(
+        self, sync_client, valid_api_token, mock_mongodb
+    ):
+        """POST with a naive future date is accepted and stored as UTC."""
+        mock_mongodb["events"].insert_one.return_value = MagicMock(
+            inserted_id=ObjectId("507f1f77bcf86cd799439011")
+        )
+
+        response = sync_client.post(
+            "/events/",
+            headers={"X-API-Token": valid_api_token},
+            json={**self._event_body, "date": "2099-11-15T10:00:00"},
+        )
+
+        assert response.status_code == 201
+        assert response.json()["id"] == "507f1f77bcf86cd799439011"
+        stored = mock_mongodb["events"].insert_one.call_args.args[0]
+        assert stored["date"] == datetime(2099, 11, 15, 10, 0, tzinfo=timezone.utc)
+        assert stored["date"].utcoffset() == timedelta(0)
+
+    def test_post_naive_past_date_400(self, sync_client, valid_api_token, mock_mongodb):
+        """POST with a naive past date returns 400, not 500."""
+        response = sync_client.post(
+            "/events/",
+            headers={"X-API-Token": valid_api_token},
+            json={**self._event_body, "date": "2020-01-01T10:00:00"},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Event date must be in the future"
+        mock_mongodb["events"].insert_one.assert_not_called()
+
+    def test_put_past_date_400(self, sync_client, valid_api_token, mock_mongodb):
+        """PUT with a past date returns 400 and does not write to MongoDB."""
+        response = sync_client.put(
+            "/events/507f1f77bcf86cd799439011",
+            headers={"X-API-Token": valid_api_token},
+            json={"date": "2020-01-01T10:00:00Z"},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Event date must be in the future"
+        mock_mongodb["events"].update_one.assert_not_called()
+
+    def test_get_returns_utc_datetimes_from_naive_mongo_doc(
+        self, sync_client, valid_api_token, mock_mongodb, sample_event_doc
+    ):
+        """GET serializes naive MongoDB datetimes with a UTC "Z" suffix."""
+        mock_mongodb["events"].find_one.return_value = {
+            **sample_event_doc,
+            "date": datetime(2099, 11, 15, 10, 0, 0),
+            "created_at": datetime(2025, 1, 1, 0, 0, 0),
+        }
+
+        response = sync_client.get(
+            "/events/507f1f77bcf86cd799439011",
+            headers={"X-API-Token": valid_api_token},
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["date"] == "2099-11-15T10:00:00Z"
+        assert data["created_at"] == "2025-01-01T00:00:00Z"
+
+    def test_list_returns_utc_datetimes_from_naive_mongo_docs(
+        self, sync_client, valid_api_token, mock_mongodb, sample_event_docs
+    ):
+        """GET /events/ serializes naive MongoDB datetimes with a UTC "Z" suffix."""
+        naive_docs = [
+            {
+                **doc,
+                "date": doc["date"].replace(tzinfo=None),
+                "created_at": doc["created_at"].replace(tzinfo=None),
+            }
+            for doc in sample_event_docs
+        ]
+        mock_mongodb["events"].find.return_value = create_async_cursor(naive_docs)
+
+        response = sync_client.get(
+            "/events/",
+            headers={"X-API-Token": valid_api_token},
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert [event["date"] for event in data] == [
+            "2099-11-15T10:00:00Z",
+            "2099-12-01T14:00:00Z",
+        ]
+        assert [event["created_at"] for event in data] == [
+            "2025-01-01T00:00:00Z",
+            "2025-02-01T00:00:00Z",
+        ]

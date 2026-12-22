@@ -37,6 +37,8 @@ async def update_event(event_id: str, update: EventUpdate) -> EventResponse:
         return await EventService.update_event(event_id, update)
     except EventNotFoundError:
         raise HTTPException(status_code=404, detail=f"Event not found: {event_id}")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.delete("/{event_id}", status_code=204, dependencies=[Depends(verify_api_key)])
