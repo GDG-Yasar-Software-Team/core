@@ -1,5 +1,5 @@
 
-.PHONY: help install lint format clean dev run-form-service run-form-frontend test-form-service run-mail-service run-mail-frontend run-mail-campaign test-mail-service run-user-service test-user-service run-event-service test-event-service sync-prompts
+.PHONY: help install lint format clean dev run-form-service run-form-frontend test-form-service run-mail-service run-mail-frontend run-mail-campaign test-mail-service run-qr-frontend test-qr-frontend run-user-service test-user-service run-event-service test-event-service sync-prompts
 
 help:
 	@echo "Available commands:"
@@ -15,6 +15,8 @@ help:
 	@echo "  make run-mail-frontend  - Run mail frontend development server"
 	@echo "  make run-mail-campaign  - Run mail campaign CLI script"
 	@echo "  make test-mail-service  - Run mail service tests"
+	@echo "  make run-qr-frontend    - Run QR code generator development server"
+	@echo "  make test-qr-frontend   - Run QR code generator tests"
 	@echo "  make run-user-service   - Run user backend (FastAPI)"
 	@echo "  make test-user-service  - Run user service tests"
 	@echo "  make run-event-service  - Run event backend (FastAPI)"
@@ -34,6 +36,8 @@ install:
 	cd frontend/form && bun install
 	@echo "Installing mail frontend dependencies..."
 	cd frontend/mail && bun install
+	@echo "Installing qr frontend dependencies..."
+	cd frontend/qr && bun install
 	@echo "All dependencies installed!"
 
 lint:
@@ -49,6 +53,8 @@ lint:
 	cd frontend/form && bun run biome check --write .
 	@echo "Linting and fixing mail frontend code..."
 	cd frontend/mail && bun run biome check --write .
+	@echo "Linting and fixing qr frontend code..."
+	cd frontend/qr && bun run biome check --write .
 	@echo "All linting complete!"
 
 format:
@@ -64,6 +70,8 @@ format:
 	cd frontend/form && bun run biome check --write .
 	@echo "Formatting mail frontend code..."
 	cd frontend/mail && bun run biome check --write .
+	@echo "Formatting qr frontend code..."
+	cd frontend/qr && bun run biome check --write .
 	@echo "All code formatted!"
 
 clean:
@@ -94,6 +102,15 @@ run-form-frontend:
 run-mail-frontend:
 	@echo "Starting mail frontend development server..."
 	cd frontend/mail && bun dev
+
+run-qr-frontend:
+	@echo "Starting qr frontend development server..."
+	cd frontend/qr && bun dev
+
+test-qr-frontend:
+	@echo "Running qr frontend tests..."
+	cd frontend/qr && bun run test
+	@echo "Tests complete!"
 
 run-mail-service:
 	@echo "Starting mail service..."

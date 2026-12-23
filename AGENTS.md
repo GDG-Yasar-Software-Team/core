@@ -53,14 +53,16 @@ This is a monorepo for GDG on Campus Yaşar University's core software infrastru
 │           ├── db/           # Database (MongoDB)
 │           └── utils/        # Helpers
 ├── frontend/           # Frontend applications (React)
-│   └── form/           # Form management UI
+│   ├── form/           # Form management UI
+│   │   └── src/
+│   │       ├── components/   # Reusable components
+│   │       ├── pages/        # Route components
+│   │       ├── hooks/        # Custom hooks
+│   │       ├── services/     # API calls
+│   │       ├── types/        # TypeScript definitions
+│   │       └── utils/        # Helpers
+│   └── qr/             # QR code generator (frontend-only)
 │       └── src/
-│           ├── components/   # Reusable components
-│           ├── pages/        # Route components
-│           ├── hooks/        # Custom hooks
-│           ├── services/     # API calls
-│           ├── types/        # TypeScript definitions
-│           └── utils/        # Helpers
 ├── scripts/            # Utility scripts
 ├── docs/               # Documentation & conventions
 ├── .ai/                # AI agent instructions
@@ -94,6 +96,8 @@ make run-form-frontend  # Start Vite dev server
 make run-mail-service   # Start mail FastAPI dev server
 make test-mail-service  # Run mail service tests
 make run-mail-campaign  # Run email campaign CLI
+make run-qr-frontend    # Start QR code generator Vite dev server
+make test-qr-frontend   # Run QR code generator tests
 make run-user-service   # Start user FastAPI dev server
 make test-user-service  # Run user service tests
 make sync-prompts       # Sync AI prompt files
