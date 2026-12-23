@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+	background-color: #f9fafb;
+	color: #111827;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	font-family: "Roboto", "Noto Sans", sans-serif;
+}
+
+.hue-slider {
+	display: block;
+	width: 100%;
+	height: 0.75rem;
+	appearance: none;
+	border-radius: 9999px;
+	background: linear-gradient(
+		to right,
+		#f00,
+		#ff0,
+		#0f0,
+		#0ff,
+		#00f,
+		#f0f,
+		#f00
+	);
+	cursor: pointer;
+}
+
+.hue-slider:focus-visible {
+	outline: 2px solid #111827;
+	outline-offset: 3px;
+}
+
+.hue-slider::-webkit-slider-thumb {
+	appearance: none;
+	width: 1.25rem;
+	height: 1.25rem;
+	border: 2px solid #111827;
+	border-radius: 9999px;
+	background: #fff;
+}
+
+.hue-slider::-moz-range-thumb {
+	width: 1rem;
+	height: 1rem;
+	border: 2px solid #111827;
+	border-radius: 9999px;
+	background: #fff;
+}
