@@ -1,22 +1,21 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import cvModule from "@techstark/opencv-js";
+import type cvModule from "@techstark/opencv-js";
 import { scanRGBABuffer } from "@undecaf/zbar-wasm";
 import jsQR from "jsqr";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import type { RgbaImage } from "./render";
 
-export type Reader = {
+type Reader = {
 	name: string;
 	decode(image: RgbaImage): Promise<string | null>;
 };
 
-const ZXING_WASM = pathToFileURL(
-	join(
-		import.meta.dir,
-		"../node_modules/zxing-wasm/dist/reader/zxing_reader.wasm",
-	),
-).href;
+const ZXING_WASM = join(
+	import.meta.dirname,
+	"../../../node_modules/zxing-wasm/dist/reader/zxing_reader.wasm",
+);
 
 type Cv = typeof cvModule;
 type Mat = InstanceType<Cv["Mat"]>;
@@ -26,7 +25,8 @@ type Detector = {
 };
 
 async function loadOpenCv(): Promise<Cv> {
-	const mod: unknown = cvModule;
+	// The package exports a Promise, which breaks when Vitest wraps the import. require() does not wrap it.
+	const mod: unknown = createRequire(import.meta.url)("@techstark/opencv-js");
 	if (mod instanceof Promise) return await mod;
 	const cv = mod as Cv;
 	if (cv.Mat) return cv;
@@ -79,8 +79,7 @@ export function getReaders(): Promise<Reader[]> {
 		// Load the wasm from node_modules instead of the default CDN, and fail loudly if it cannot load.
 		await prepareZXingModule({
 			overrides: {
-				locateFile: (path, prefix) =>
-					path.endsWith(".wasm") ? ZXING_WASM : prefix + path,
+				wasmBinary: new Uint8Array(readFileSync(ZXING_WASM)).buffer,
 			},
 			fireImmediately: true,
 		});

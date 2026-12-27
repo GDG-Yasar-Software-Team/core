@@ -9,7 +9,7 @@ bun install
 bun dev          # http://localhost:3002
 bun run build    # type-check and build
 bun run lint     # Biome
-bun run test     # unit tests (bun test)
+bun run test     # unit tests (Vitest)
 ```
 
 From the repo root: `make run-qr-frontend`, `make test-qr-frontend`.

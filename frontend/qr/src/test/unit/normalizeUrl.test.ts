@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { normalizeUrl } from "./normalizeUrl";
+import { describe, expect, test } from "vitest";
+import { normalizeUrl } from "../../qr/normalizeUrl";
 
 describe("normalizeUrl", () => {
 	test("keeps http and https URLs, trimmed", () => {

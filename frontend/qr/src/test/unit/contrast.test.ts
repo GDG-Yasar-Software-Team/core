@@ -1,10 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import {
 	contrastWithBlack,
 	isAllowedBackground,
 	MIN_CONTRAST,
-} from "./contrast";
-import { PALETTE } from "./palette";
+} from "../../qr/contrast";
+import { PALETTE } from "../../qr/palette";
 
 describe("contrastWithBlack", () => {
 	test("white is 21 and black is 1", () => {

@@ -1,16 +1,17 @@
-import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildQrSvg } from "../src/qr/buildQrSvg";
-import { PALETTE } from "../src/qr/palette";
+import { describe, expect, test } from "vitest";
+import { buildQrSvg } from "../../qr/buildQrSvg";
+import { PALETTE } from "../../qr/palette";
 import { getReaders } from "./readers";
 import { renderTweaked, TWEAKS } from "./render";
 
+// The download size, and a small one like a code on a poster seen from far away.
 const SIZES = [1024, 300];
 const MATRIX_URL = "https://www.gdgoncampusyu.com/events";
 const CHECK_URL = "https://www.gdgoncampusyu.com/";
 const CENTER_IMAGE = `data:image/png;base64,${readFileSync(
-	join(import.meta.dir, "../src/assets/center_image.png"),
+	join(import.meta.dirname, "../../assets/center_image.png"),
 ).toString("base64")}`;
 
 const CLEAN = TWEAKS[0];

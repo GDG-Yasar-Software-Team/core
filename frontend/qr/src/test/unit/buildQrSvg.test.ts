@@ -1,10 +1,10 @@
-import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { buildQrSvg } from "./buildQrSvg";
-import { PALETTE } from "./palette";
-import { qrSvgProps } from "./qrConfig";
+import { describe, expect, test } from "vitest";
+import { buildQrSvg } from "../../qr/buildQrSvg";
+import { PALETTE } from "../../qr/palette";
+import { qrSvgProps } from "../../qr/qrConfig";
 
-const IMAGE = `data:image/png;base64,${readFileSync(new URL("../assets/center_image.png", import.meta.url)).toString("base64")}`;
+const IMAGE = `data:image/png;base64,${readFileSync(new URL("../../assets/center_image.png", import.meta.url)).toString("base64")}`;
 const URL_A = "https://www.gdgoncampusyu.com/";
 
 function options(

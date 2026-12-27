@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { getQrStatus } from "./qrStatus";
+import { describe, expect, test } from "vitest";
+import { getQrStatus } from "../../qr/qrStatus";
 
 describe("getQrStatus", () => {
 	test("empty input is empty", () => {

@@ -6,8 +6,9 @@ export type RgbaImage = {
 	height: number;
 };
 
-export type Tweak = { name: string; blurPx: number; rotateDeg: number };
+type Tweak = { name: string; blurPx: number; rotateDeg: number };
 
+// Light changes only, like a slightly blurry or tilted phone photo.
 export const TWEAKS: Tweak[] = [
 	{ name: "clean", blurPx: 0, rotateDeg: 0 },
 	{ name: "blur-1", blurPx: 1, rotateDeg: 0 },
@@ -34,6 +35,7 @@ export function renderTweaked(
 ): RgbaImage {
 	const inner = svg.replace(/^<svg /, '<svg x="0" y="0" ');
 	const stdDeviation = (tweak.blurPx * VIEW) / outputPx;
+	// sRGB, because the SVG default (linearRGB) blurs too harshly and good codes fail.
 	const filter =
 		tweak.blurPx > 0
 			? `<defs><filter id="b" color-interpolation-filters="sRGB" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${stdDeviation}"/></filter></defs>`

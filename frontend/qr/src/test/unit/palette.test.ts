@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { PALETTE } from "./palette";
+import { describe, expect, test } from "vitest";
+import { PALETTE } from "../../qr/palette";
 
 describe("PALETTE", () => {
 	test("first color is the default background", () => {
