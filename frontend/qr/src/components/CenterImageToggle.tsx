@@ -12,7 +12,7 @@ function CenterImageToggle({ checked, onChange }: CenterImageToggleProps) {
 				onChange={(event) => onChange(event.target.checked)}
 				className="h-4 w-4 rounded border-gray-300 accent-gray-900"
 			/>
-			Show the GDG image in the center
+			Show GDG logo
 		</label>
 	);
 }

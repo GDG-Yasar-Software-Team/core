@@ -58,12 +58,14 @@ function App() {
 						if (pasted) setDebounced(text);
 					}}
 				/>
-				<fieldset className="space-y-4">
+				<fieldset>
 					<legend className="mb-2 text-sm font-medium text-gray-900">
 						Background color
 					</legend>
-					<PalettePicker value={background} onChange={setBackground} />
-					<ColorPicker value={background} onChange={setBackground} />
+					<div className="space-y-4">
+						<PalettePicker value={background} onChange={setBackground} />
+						<ColorPicker value={background} onChange={setBackground} />
+					</div>
 				</fieldset>
 				<CenterImageToggle
 					checked={showCenterImage}

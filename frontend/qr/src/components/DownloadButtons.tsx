@@ -8,7 +8,7 @@ interface DownloadButtonsProps {
 }
 
 const BUTTON_CLASS =
-	"flex-1 rounded-md bg-gray-900 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-30";
+	"flex-1 rounded-md bg-gray-900 px-3 py-2.5 text-sm font-medium text-white transition-colors enabled:hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-30";
 
 function DownloadButtons({ svg }: DownloadButtonsProps) {
 	const [error, setError] = useState<string | null>(null);
@@ -33,7 +33,8 @@ function DownloadButtons({ svg }: DownloadButtonsProps) {
 	};
 
 	return (
-		<div className="w-full max-w-xs">
+		// About as wide as the QR code, which fills 80% of the 28rem preview.
+		<div className="w-4/5 min-w-64 max-w-[22.4rem]">
 			<div className="flex gap-3">
 				<button
 					type="button"
