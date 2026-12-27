@@ -1,8 +1,9 @@
 import { normalizeUrl } from "./normalizeUrl";
 
+// How long to wait after the last key press before making the QR code. Pasting skips the wait.
 export const INPUT_DEBOUNCE_MS = 300;
 
-export type QrStatus =
+type QrStatus =
 	| { kind: "empty" }
 	| { kind: "pending" }
 	| { kind: "invalid" }

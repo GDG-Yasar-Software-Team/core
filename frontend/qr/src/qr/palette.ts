@@ -1,5 +1,6 @@
-export type PaletteColor = { name: string; hex: string };
+type PaletteColor = { name: string; hex: string };
 
+// The page opens with the first color, which has to be white (issue #133).
 export const PALETTE: readonly PaletteColor[] = [
 	{ name: "White", hex: "#FFFFFF" },
 	{ name: "Light Gray", hex: "#F8F9FA" },

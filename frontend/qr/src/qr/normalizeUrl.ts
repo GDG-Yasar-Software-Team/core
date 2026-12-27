@@ -1,5 +1,5 @@
 const HTTP_PREFIX = /^https?:\/\//i;
-// A scheme that is not followed by a port number ("localhost:3000" is not a scheme).
+// Matches "mailto:" or "ftp:", but not a port number like "example.com:8080".
 const OTHER_SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d)/i;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
@@ -20,6 +20,7 @@ export function normalizeUrl(input: string): string | null {
 	} else if (OTHER_SCHEME.test(text)) {
 		return null;
 	} else {
+		// People often type "gdgoncampusyu.com", so add the missing https:// instead of rejecting it.
 		candidate = `https://${text}`;
 	}
 
@@ -29,7 +30,6 @@ export function normalizeUrl(input: string): string | null {
 	} catch {
 		return null;
 	}
-	if (url.protocol !== "http:" && url.protocol !== "https:") return null;
 	if (!hasValidHost(url.hostname)) return null;
 	return candidate;
 }

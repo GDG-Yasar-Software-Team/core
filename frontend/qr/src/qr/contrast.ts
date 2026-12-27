@@ -1,4 +1,7 @@
-/** Lowest WCAG contrast ratio between the black QR foreground and the background. */
+/**
+ * Lowest contrast allowed between the black QR code and the background. 4.5 is the WCAG minimum
+ * for normal text.
+ */
 export const MIN_CONTRAST = 4.5;
 
 const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
@@ -17,7 +20,6 @@ export function contrastWithBlack(hex: string): number {
 	return (luminance + 0.05) / 0.05;
 }
 
-/** True for a #RRGGBB color that is light enough behind the black QR modules. */
 export function isAllowedBackground(hex: string): boolean {
 	return HEX_PATTERN.test(hex) && contrastWithBlack(hex) >= MIN_CONTRAST;
 }
