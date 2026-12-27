@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { afterAll, describe, expect, test } from "vitest";
 import { buildQrSvg } from "../../qr/buildQrSvg";
 import { PALETTE } from "../../qr/palette";
-import { getReaders } from "./readers";
+import { closeReaders, getReaders } from "./readers";
 import { renderTweaked, TWEAKS } from "./render";
 
 // The download size, and a small one like a code on a poster seen from far away.
@@ -15,6 +15,8 @@ const CENTER_IMAGE = `data:image/png;base64,${readFileSync(
 ).toString("base64")}`;
 
 const CLEAN = TWEAKS[0];
+
+afterAll(closeReaders);
 
 describe("reader self-check", () => {
 	test("every reader decodes a clean white QR and returns null on a blank image", async () => {

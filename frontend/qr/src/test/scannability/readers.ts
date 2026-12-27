@@ -10,6 +10,8 @@ import type { RgbaImage } from "./render";
 type Reader = {
 	name: string;
 	decode(image: RgbaImage): Promise<string | null>;
+	/** Frees the reader's memory. Only OpenCV needs it. */
+	close?(): void;
 };
 
 const ZXING_WASM = join(
@@ -26,53 +28,41 @@ type Detector = {
 
 async function loadOpenCv(): Promise<Cv> {
 	// The package exports a Promise, which breaks when Vitest wraps the import. require() does not wrap it.
-	const mod: unknown = createRequire(import.meta.url)("@techstark/opencv-js");
-	if (mod instanceof Promise) return await mod;
-	const cv = mod as Cv;
-	if (cv.Mat) return cv;
-	await new Promise<void>((resolve) => {
-		cv.onRuntimeInitialized = () => resolve();
-	});
-	return cv;
+	return await createRequire(import.meta.url)("@techstark/opencv-js");
 }
 
-function opencvReader(
-	cv: Cv,
-	name: string,
-	makeDetector: () => Detector,
-): Reader {
+/** Copies the image into OpenCV's own format. The caller has to delete() the result. */
+function toGrayMat(cv: Cv, image: RgbaImage): Mat {
+	const rgba = cv.matFromArray(
+		image.height,
+		image.width,
+		cv.CV_8UC4,
+		Array.from(image.data),
+	);
+	// matFromArray makes an RGBA Mat, but OpenCV assumes BGR order, so convert explicitly.
+	const gray = new cv.Mat();
+	cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY);
+	rgba.delete();
+	return gray;
+}
+
+/** Uses the same detector for every image, until close() is called. */
+function opencvReader(cv: Cv, name: string, detector: Detector): Reader {
 	return {
 		name,
 		async decode(image) {
-			let mat: Mat | null = null;
-			let gray: Mat | null = null;
-			let detector: Detector | null = null;
-			try {
-				mat = cv.matFromArray(
-					image.height,
-					image.width,
-					cv.CV_8UC4,
-					Array.from(image.data),
-				);
-				// matFromArray makes an RGBA Mat, but OpenCV assumes BGR order, so convert explicitly.
-				gray = new cv.Mat();
-				cv.cvtColor(mat, gray, cv.COLOR_RGBA2GRAY);
-				detector = makeDetector();
-				const text = String(detector.detectAndDecode(gray));
-				return text === "" ? null : text;
-			} catch {
-				return null;
-			} finally {
-				detector?.delete();
-				gray?.delete();
-				mat?.delete();
-			}
+			const gray = toGrayMat(cv, image);
+			const text = String(detector.detectAndDecode(gray));
+			gray.delete();
+			return text === "" ? null : text;
 		},
+		close: () => detector.delete(),
 	};
 }
 
 let cached: Promise<Reader[]> | null = null;
 
+/** Loads the readers the first time and gives the same ones after that. */
 export function getReaders(): Promise<Reader[]> {
 	cached ??= (async () => {
 		const cv = await loadOpenCv();
@@ -87,55 +77,49 @@ export function getReaders(): Promise<Reader[]> {
 			{
 				name: "jsQR",
 				async decode(image) {
-					try {
-						return jsQR(image.data, image.width, image.height)?.data ?? null;
-					} catch {
-						return null;
-					}
+					return jsQR(image.data, image.width, image.height)?.data ?? null;
 				},
 			},
 			{
 				name: "ZXing",
 				async decode(image) {
-					try {
-						const results = await readBarcodes(
-							{
-								data: image.data,
-								width: image.width,
-								height: image.height,
-								colorSpace: "srgb",
-							} as ImageData,
-							{ formats: ["QRCode"] },
-						);
-						return results.find((r) => r.isValid)?.text ?? null;
-					} catch {
-						return null;
-					}
+					const results = await readBarcodes(
+						{
+							data: image.data,
+							width: image.width,
+							height: image.height,
+							colorSpace: "srgb",
+						} as ImageData,
+						{ formats: ["QRCode"] },
+					);
+					return results.find((r) => r.isValid)?.text ?? null;
 				},
 			},
 			{
 				name: "zbar",
 				async decode(image) {
-					try {
-						const symbols = await scanRGBABuffer(
-							image.data.buffer as ArrayBuffer,
-							image.width,
-							image.height,
-						);
-						return symbols[0]?.decode() ?? null;
-					} catch {
-						return null;
-					}
+					const symbols = await scanRGBABuffer(
+						image.data.buffer as ArrayBuffer,
+						image.width,
+						image.height,
+					);
+					return symbols[0]?.decode() ?? null;
 				},
 			},
-			opencvReader(cv, "OpenCV QRCodeDetector", () => new cv.QRCodeDetector()),
+			opencvReader(cv, "OpenCV QRCodeDetector", new cv.QRCodeDetector()),
 			opencvReader(
 				cv,
 				"OpenCV QRCodeDetectorAruco",
-				() => new cv.QRCodeDetectorAruco(),
+				new cv.QRCodeDetectorAruco(),
 			),
 		];
 		return readers;
 	})();
 	return cached;
+}
+
+/** Call when all tests are done. */
+export async function closeReaders(): Promise<void> {
+	for (const reader of (await cached) ?? []) reader.close?.();
+	cached = null;
 }
