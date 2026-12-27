@@ -16,7 +16,7 @@ function App() {
 	const [input, setInput] = useState("");
 	const [background, setBackground] = useState(PALETTE[0].hex);
 	const [showCenterImage, setShowCenterImage] = useState(true);
-	const { debounced, flush } = useDebouncedValue(input, INPUT_DEBOUNCE_MS);
+	const [debounced, setDebounced] = useDebouncedValue(input, INPUT_DEBOUNCE_MS);
 
 	const status = getQrStatus(input, debounced);
 	const readyUrl = status.kind === "ready" ? status.url : null;
@@ -36,8 +36,12 @@ function App() {
 		() => (options === null ? null : buildQrSvg(options)),
 		[options],
 	);
-	// `ready` with no SVG means the URL is too long for a QR code.
-	const previewOptions = svg === null ? null : options;
+
+	let urlError: string | null = null;
+	if (status.kind === "invalid")
+		urlError = "Enter a valid web address, like gdgoncampusyu.com";
+	else if (status.kind === "ready" && svg === null)
+		urlError = "This URL is too long for a QR code";
 
 	return (
 		<main className="min-h-screen bg-white md:grid md:grid-cols-[minmax(20rem,28rem)_1fr]">
@@ -48,12 +52,11 @@ function App() {
 			>
 				<UrlInput
 					value={input}
-					onChange={setInput}
-					onPaste={(text) => {
+					error={urlError}
+					onChange={(text, pasted) => {
 						setInput(text);
-						flush(text);
+						if (pasted) setDebounced(text);
 					}}
-					invalid={status.kind === "invalid"}
 				/>
 				<fieldset className="space-y-4">
 					<legend className="mb-2 text-sm font-medium text-gray-900">
@@ -72,7 +75,10 @@ function App() {
 				className="flex flex-col items-center justify-center gap-6 border-t border-gray-200 px-6 py-10 md:border-l md:border-t-0"
 				style={{ backgroundColor: background }}
 			>
-				<QrPreview status={status} options={previewOptions} />
+				<QrPreview
+					options={svg === null ? null : options}
+					pending={status.kind === "pending"}
+				/>
 				<DownloadButtons svg={svg} />
 			</section>
 		</main>
