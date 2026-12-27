@@ -1,17 +1,15 @@
 import { PALETTE } from "../qr/palette";
 
 interface PalettePickerProps {
-	colors: readonly string[];
 	value: string;
 	onChange: (hex: string) => void;
 }
 
-function PalettePicker({ colors, value, onChange }: PalettePickerProps) {
+function PalettePicker({ value, onChange }: PalettePickerProps) {
 	return (
 		<div className="flex flex-wrap gap-3">
-			{colors.map((hex) => {
+			{PALETTE.map(({ name, hex }) => {
 				const selected = hex === value;
-				const name = PALETTE.find((color) => color.hex === hex)?.name ?? hex;
 				return (
 					<button
 						key={hex}

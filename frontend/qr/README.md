@@ -24,6 +24,6 @@ Known failures: OpenCV `QRCodeDetectorAruco` cannot read any palette color, whit
 
 ## Custom colors
 
-The seven color circles start as the palette. Downloading a QR code puts its background color first and drops the last one. The list is kept in `localStorage`, and the page opens with the first color.
+The page opens with the first palette color.
 
 The color picker allows any background with a contrast of at least 4.5:1 against the black modules (`MIN_CONTRAST` in `src/qr/contrast.ts`). This is a simple rule, not a scan guarantee: custom colors are not covered by the scannability test.

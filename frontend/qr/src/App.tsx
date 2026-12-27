@@ -7,15 +7,14 @@ import PalettePicker from "./components/PalettePicker";
 import QrPreview from "./components/QrPreview";
 import UrlInput from "./components/UrlInput";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
-import { useSavedColors } from "./hooks/useSavedColors";
 import { buildQrSvg } from "./qr/buildQrSvg";
+import { PALETTE } from "./qr/palette";
 import type { QrOptions } from "./qr/qrConfig";
 import { getQrStatus, INPUT_DEBOUNCE_MS } from "./qr/qrStatus";
 
 function App() {
 	const [input, setInput] = useState("");
-	const { colors, saveColor } = useSavedColors();
-	const [background, setBackground] = useState(colors[0]);
+	const [background, setBackground] = useState(PALETTE[0].hex);
 	const [showCenterImage, setShowCenterImage] = useState(true);
 	const { debounced, flush } = useDebouncedValue(input, INPUT_DEBOUNCE_MS);
 
@@ -60,11 +59,7 @@ function App() {
 					<legend className="mb-2 text-sm font-medium text-gray-900">
 						Background color
 					</legend>
-					<PalettePicker
-						colors={colors}
-						value={background}
-						onChange={setBackground}
-					/>
+					<PalettePicker value={background} onChange={setBackground} />
 					<ColorPicker value={background} onChange={setBackground} />
 				</fieldset>
 				<CenterImageToggle
@@ -78,7 +73,7 @@ function App() {
 				style={{ backgroundColor: background }}
 			>
 				<QrPreview status={status} options={previewOptions} />
-				<DownloadButtons svg={svg} onDownload={() => saveColor(background)} />
+				<DownloadButtons svg={svg} />
 			</section>
 		</main>
 	);
