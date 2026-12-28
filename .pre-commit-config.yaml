@@ -7,7 +7,7 @@ repos:
       - id: ruff-format
 
   - repo: https://github.com/biomejs/pre-commit
-    rev: v2.3.11
+    rev: v2.4.9
     hooks:
       - id: biome-check
         files: ^frontend/

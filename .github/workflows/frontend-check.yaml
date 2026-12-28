@@ -26,7 +26,8 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Install Biome
-        run: bun add -g @biomejs/biome
+        # Match the Biome version in the form frontend lock and pre-commit.
+        run: bun add -g @biomejs/biome@2.4.9
 
       - name: Run Biome Check
         run: biome check frontend/
