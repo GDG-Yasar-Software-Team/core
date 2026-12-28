@@ -1,19 +1,11 @@
 import { describe, expect, test } from "vitest";
-import {
-	contrastWithBlack,
-	isAllowedBackground,
-	MIN_CONTRAST,
-} from "../../qr/contrast";
+import { contrastWithBlack, isAllowedBackground } from "../../qr/contrast";
 import { PALETTE } from "../../qr/palette";
 
 describe("contrastWithBlack", () => {
 	test("white is 21 and black is 1", () => {
 		expect(contrastWithBlack("#FFFFFF")).toBeCloseTo(21, 9);
 		expect(contrastWithBlack("#000000")).toBeCloseTo(1, 9);
-	});
-
-	test("MIN_CONTRAST is 4.5", () => {
-		expect(MIN_CONTRAST).toBe(4.5);
 	});
 });
 
@@ -22,13 +14,13 @@ describe("isAllowedBackground", () => {
 		for (const { hex } of PALETTE) expect(isAllowedBackground(hex)).toBe(true);
 	});
 
-	test("cuts gray off at 4.5:1", () => {
-		expect(isAllowedBackground("#757575")).toBe(true);
-		expect(isAllowedBackground("#737373")).toBe(false);
+	test("cuts gray off at 5.5:1", () => {
+		expect(isAllowedBackground("#838383")).toBe(true);
+		expect(isAllowedBackground("#818181")).toBe(false);
 	});
 
-	test("rejects dark colors and pure blue", () => {
-		for (const hex of ["#000000", "#003D3D", "#3D3D3D", "#0000FF"])
+	test("rejects dark colors, pure blue and pure red", () => {
+		for (const hex of ["#000000", "#003D3D", "#3D3D3D", "#0000FF", "#FF0000"])
 			expect(isAllowedBackground(hex)).toBe(false);
 	});
 

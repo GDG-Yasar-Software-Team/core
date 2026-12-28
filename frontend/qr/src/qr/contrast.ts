@@ -1,8 +1,8 @@
 /**
- * Lowest contrast allowed between the black QR code and the background. 4.5 is the WCAG minimum
- * for normal text.
+ * Lowest contrast allowed between the black QR code and the background. It comes from the
+ * scannability test: at 5, the strongest red does not scan in a dark room or in bright light.
  */
-export const MIN_CONTRAST = 4.5;
+export const MIN_CONTRAST = 5.5;
 
 const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
 
