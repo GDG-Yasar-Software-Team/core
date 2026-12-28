@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { FormFieldSchema } from "../types";
 import { isQuestionVisible } from "./fieldVisibility";
+import { isValidRegexPattern } from "./regexPattern";
 
 function emptyStringToUndefined(value: unknown): unknown {
 	if (typeof value === "string" && value.trim().length === 0) {
@@ -72,7 +73,10 @@ function buildFieldSchema(field: FormFieldSchema): z.ZodTypeAny {
 					message: `En fazla ${field.validation.max_length} karakter olmalıdır.`,
 				});
 			}
-			if (field.validation?.pattern) {
+			if (
+				field.validation?.pattern &&
+				isValidRegexPattern(field.validation.pattern)
+			) {
 				strSchema = strSchema.regex(new RegExp(field.validation.pattern), {
 					message: `${field.label} geçerli bir formatta olmalıdır.`,
 				});
@@ -94,10 +98,17 @@ export function buildFormSchema(
 
 	return z.object(shape).superRefine((values, ctx) => {
 		for (const field of questions) {
-			if (!field.required) {
+			if (!isQuestionVisible(field, values)) {
 				continue;
 			}
-			if (!isQuestionVisible(field, values)) {
+			if (!isValidRegexPattern(field.validation?.pattern ?? "")) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: [field.field_id],
+					message: `${field.label}: Geçersiz regex deseni.`,
+				});
+			}
+			if (!field.required) {
 				continue;
 			}
 

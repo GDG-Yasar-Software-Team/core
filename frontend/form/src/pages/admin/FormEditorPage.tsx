@@ -18,6 +18,7 @@ import type {
 	FormUpdate,
 } from "../../types";
 import { ApiClientError } from "../../utils/apiClientError";
+import { isValidRegexPattern } from "../../utils/regexPattern";
 
 type FormValues = Record<string, unknown>;
 
@@ -251,6 +252,9 @@ const FormEditorPage = () => {
 
 		for (let i = 0; i < fields.length; i++) {
 			const field = fields[i];
+			if (!isValidRegexPattern(field.validation?.pattern?.trim() ?? "")) {
+				return `Alan ${i + 1}: Geçersiz regex deseni.`;
+			}
 			if (!field.label.trim()) {
 				return `Alan ${i + 1}: Etiket zorunludur.`;
 			}

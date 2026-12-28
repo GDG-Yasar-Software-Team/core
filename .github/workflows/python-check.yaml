@@ -25,7 +25,8 @@ jobs:
         run: uv python install 3.14
 
       - name: Install Ruff
-        run: uv tool install ruff
+        # Match the Ruff version in the form/user service locks and pre-commit.
+        run: uv tool install ruff==0.15.5
 
       - name: Run Ruff Linter
         run: ruff check services/ scripts/ --output-format=github

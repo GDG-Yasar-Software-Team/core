@@ -4,16 +4,15 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.clients import user_client
 from app.config import settings
-from app.routers import forms_router
+from app.routers import forms_router, submissions, users
 from app.routers.auth import router as auth_router
-from app.routers import submissions
-from app.routers import users
 from app.utils.logger import logger
 
 
@@ -58,7 +57,9 @@ async def request_validation_exception_handler(
             status_code=422,
             content={"detail": {"code": "invalid_submission_payload"}},
         )
-    return JSONResponse(status_code=422, content={"detail": exc.errors()})
+    return JSONResponse(
+        status_code=422, content={"detail": jsonable_encoder(exc.errors())}
+    )
 
 
 # Include routers

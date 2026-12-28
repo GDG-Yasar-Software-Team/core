@@ -1,19 +1,19 @@
 """Tests for Pydantic models."""
 
 import pytest
-from bson import ObjectId
-from pydantic import ValidationError
-
 from app.models.common import validate_object_id
 from app.models.form import (
-    FieldType,
     FieldCondition,
+    FieldType,
+    FieldValidation,
     FormCreate,
     FormFieldSchema,
     FormInDB,
     FormUpdate,
 )
 from app.models.submission import SubmissionCreate, SubmissionInDB, SubmissionResponse
+from bson import ObjectId
+from pydantic import ValidationError
 
 
 class TestPyObjectId:
@@ -39,6 +39,32 @@ class TestPyObjectId:
         """Non-string, non-ObjectId raises ValueError."""
         with pytest.raises(ValueError, match="Invalid ObjectId"):
             validate_object_id(12345)
+
+
+class TestFieldValidation:
+    @pytest.mark.parametrize("pattern", [None, "", "^[A-Z]+$"])
+    def test_valid_pattern(self, pattern: str | None) -> None:
+        assert FieldValidation(pattern=pattern).pattern == pattern
+
+    @pytest.mark.parametrize("pattern", ["[", "(", "*"])
+    def test_invalid_pattern(self, pattern: str) -> None:
+        with pytest.raises(ValidationError, match="Invalid regex pattern"):
+            FieldValidation(pattern=pattern)
+
+    @pytest.mark.parametrize("model", [FormCreate, FormUpdate])
+    def test_invalid_nested_pattern(self, model: type[FormCreate | FormUpdate]) -> None:
+        with pytest.raises(ValidationError, match="Invalid regex pattern"):
+            model(
+                title="Example",
+                questions=[
+                    {
+                        "field_id": "name",
+                        "field_type": "text",
+                        "label": "Name",
+                        "validation": {"pattern": "["},
+                    }
+                ],
+            )
 
 
 class TestFormFieldSchema:

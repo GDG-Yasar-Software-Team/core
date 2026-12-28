@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DEPARTMENTS } from "../constants/departments";
 import type { FieldType, FormFieldSchema } from "../types";
+import { isValidRegexPattern } from "../utils/regexPattern";
 import FieldTypeSelect from "./FieldTypeSelect";
 
 const TYPES_WITH_OPTIONS: FieldType[] = ["select", "multiselect", "radio"];
@@ -68,6 +69,9 @@ const FieldEditorCard = ({
 		field.options?.length ? field.options : [""],
 	);
 
+	const patternError = !isValidRegexPattern(
+		field.validation?.pattern?.trim() ?? "",
+	);
 	const showOptions = TYPES_WITH_OPTIONS.includes(field.field_type);
 
 	const updateField = (updates: Partial<FormFieldSchema>) => {
@@ -456,7 +460,13 @@ const FieldEditorCard = ({
 									onChange={(e) => handlePatternChange(e.target.value)}
 									className={`${SMALL_INPUT_CLASS} font-mono`}
 									placeholder="^[A-Z].*"
+									aria-invalid={patternError}
 								/>
+								{patternError && (
+									<p className="mt-1 text-xs text-red-600" role="alert">
+										Geçersiz regex deseni.
+									</p>
+								)}
 							</div>
 						</div>
 					</details>
