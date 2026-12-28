@@ -1,34 +1,169 @@
 """Tests for events API endpoints."""
 
 from datetime import datetime, timezone
+from copy import deepcopy
+from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, patch
+
+import pytest
+from fastapi.testclient import TestClient
 
 from app.models.event import EventResponse, Speaker
 from app.repositories.event_repository import EventNotFoundError
 
 
+@pytest.fixture
+def persisted_event(
+    mock_mongodb: dict[str, Any], sample_event_doc: dict[str, Any]
+) -> dict[str, Any]:
+    """Keep mock storage state across real API/service/repository calls."""
+    stored = deepcopy(sample_event_doc)
+
+    async def apply_update(
+        query: dict[str, Any], update: dict[str, Any]
+    ) -> SimpleNamespace:
+        assert query["_id"] == stored["_id"]
+        stored.update(deepcopy(update["$set"]))
+        return SimpleNamespace(matched_count=1)
+
+    mock_mongodb["events"].find_one.return_value = stored
+    mock_mongodb["events"].update_one.side_effect = apply_update
+    return stored
+
+
+class TestEventUpdateNullValidation:
+    @pytest.mark.parametrize(
+        "field",
+        ["title", "description", "date", "place", "speakers", "tags", "event_type"],
+    )
+    def test_rejects_null_without_writing(
+        self,
+        sync_client: TestClient,
+        valid_api_token: str,
+        mock_mongodb: dict[str, Any],
+        persisted_event: dict[str, Any],
+        field: str,
+    ) -> None:
+        original = deepcopy(persisted_event)
+        response = sync_client.put(
+            f"/events/{persisted_event['_id']}",
+            headers={"X-API-Token": valid_api_token},
+            json={field: None},
+        )
+        assert response.status_code == 422
+        assert any(field in error["loc"] for error in response.json()["detail"])
+        mock_mongodb["events"].update_one.assert_not_awaited()
+        mock_mongodb["events"].find_one.assert_not_awaited()
+        assert persisted_event == original
+
+    def test_mixed_invalid_update_does_not_partially_write(
+        self,
+        sync_client: TestClient,
+        valid_api_token: str,
+        mock_mongodb: dict[str, Any],
+        persisted_event: dict[str, Any],
+    ) -> None:
+        original = deepcopy(persisted_event)
+        response = sync_client.put(
+            f"/events/{persisted_event['_id']}",
+            headers={"X-API-Token": valid_api_token},
+            json={"title": "New title", "date": None, "image_url": None},
+        )
+        assert response.status_code == 422
+        mock_mongodb["events"].update_one.assert_not_awaited()
+        assert persisted_event == original
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            ("image_url",),
+            ("registration_form_url",),
+            ("image_url", "registration_form_url"),
+        ],
+    )
+    def test_clears_nullable_urls(
+        self,
+        sync_client: TestClient,
+        valid_api_token: str,
+        mock_mongodb: dict[str, Any],
+        persisted_event: dict[str, Any],
+        fields: tuple[str, ...],
+    ) -> None:
+        original = deepcopy(persisted_event)
+        payload = dict.fromkeys(fields)
+        endpoint = f"/events/{persisted_event['_id']}"
+        response = sync_client.put(
+            endpoint, headers={"X-API-Token": valid_api_token}, json=payload
+        )
+        assert response.status_code == 200
+        written = mock_mongodb["events"].update_one.call_args.args[1]["$set"]
+        assert set(written) == set(fields) | {"updated_at"}
+        for field in fields:
+            assert written[field] is None
+            assert persisted_event[field] is None
+            assert response.json()[field] is None
+        for field in original.keys() - set(fields) - {"updated_at"}:
+            assert persisted_event[field] == original[field]
+        assert sync_client.get(endpoint).status_code == 200
+
+    @pytest.mark.parametrize(
+        "payload", [{}, {"title": "New title"}, {"speakers": [], "tags": []}]
+    )
+    def test_omitted_fields_remain_unchanged(
+        self,
+        sync_client: TestClient,
+        valid_api_token: str,
+        mock_mongodb: dict[str, Any],
+        persisted_event: dict[str, Any],
+        payload: dict[str, Any],
+    ) -> None:
+        original = deepcopy(persisted_event)
+        endpoint = f"/events/{persisted_event['_id']}"
+        response = sync_client.put(
+            endpoint, headers={"X-API-Token": valid_api_token}, json=payload
+        )
+        assert response.status_code == 200
+        if payload:
+            written = mock_mongodb["events"].update_one.call_args.args[1]["$set"]
+            assert set(written) == set(payload) | {"updated_at"}
+        else:
+            mock_mongodb["events"].update_one.assert_not_awaited()
+        for field, value in payload.items():
+            assert persisted_event[field] == value
+        for field in original.keys() - payload.keys() - {"updated_at"}:
+            assert persisted_event[field] == original[field]
+        assert sync_client.get(endpoint).status_code == 200
+
+
 class TestAuth:
     """Tests for API authentication."""
 
-    def test_401_without_token(self, sync_client):
-        """Requests without token return 401."""
-        response = sync_client.get("/events/")
+    @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE"])
+    def test_401_without_token(self, sync_client: TestClient, method: str) -> None:
+        """Protected write endpoints require a token; GET endpoints are public."""
+        path = "/events/" if method == "POST" else "/events/507f1f77bcf86cd799439011"
+        response = sync_client.request(method, path, json={})
 
         assert response.status_code == 401
         assert "Missing API token" in response.json()["detail"]
 
-    def test_401_with_invalid_token(self, sync_client):
-        """Requests with invalid token return 401."""
-        response = sync_client.get(
-            "/events/",
+    @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE"])
+    def test_401_with_invalid_token(self, sync_client: TestClient, method: str) -> None:
+        """Invalid tokens cannot access protected write endpoints."""
+        path = "/events/" if method == "POST" else "/events/507f1f77bcf86cd799439011"
+        response = sync_client.request(
+            method,
+            path,
             headers={"X-API-Token": "invalid-token"},
+            json={},
         )
 
         assert response.status_code == 401
         assert "Invalid API token" in response.json()["detail"]
 
-    def test_200_with_valid_token(self, sync_client, valid_api_token):
-        """Requests with valid token succeed."""
+    def test_public_get_without_token(self, sync_client: TestClient) -> None:
+        """Public event listings remain readable without authentication."""
         with patch(
             "app.services.event_service.EventService.list_events",
             new_callable=AsyncMock,
@@ -36,7 +171,6 @@ class TestAuth:
         ):
             response = sync_client.get(
                 "/events/",
-                headers={"X-API-Token": valid_api_token},
             )
 
             assert response.status_code == 200

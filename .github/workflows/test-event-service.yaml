@@ -1,0 +1,37 @@
+name: Test Event Service
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/event/**"
+      - ".github/workflows/test-event-service.yaml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "services/event/**"
+      - ".github/workflows/test-event-service.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/event
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v7
+      - name: Install locked dependencies
+        run: uv sync --extra dev --frozen
+      - name: Lint
+        run: uv run --extra dev --frozen ruff check .
+      - name: Check formatting
+        run: uv run --extra dev --frozen ruff format --check .
+      - name: Test event service
+        run: uv run --extra dev --frozen pytest -v --cov=app

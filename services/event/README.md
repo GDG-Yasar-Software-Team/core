@@ -64,10 +64,16 @@ Service runs at `http://localhost:8003` by default.
 
 ## Testing
 
+For `PUT /events/{id}`, omitted fields keep their stored values. Explicit `null`
+is rejected with HTTP 422 for `title`, `description`, `date`, `place`, `speakers`,
+`tags`, and `event_type`, before any database write. `image_url` and
+`registration_form_url` can still be cleared with explicit `null`; empty
+`speakers` and `tags` lists are valid updates.
+
 ```bash
 # From repository root
 make test-event-service
 
 # Or directly
-cd services/event && uv run pytest -v --cov=app
+cd services/event && uv run --extra dev --frozen pytest -v --cov=app
 ```
