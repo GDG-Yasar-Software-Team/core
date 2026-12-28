@@ -4,13 +4,14 @@ from datetime import datetime
 from unittest.mock import MagicMock
 
 import pytest
-from bson import ObjectId
-
 from app.repositories.user_repository import (
     DuplicateEmailError,
+    InvalidObjectIdError,
     UserNotFoundError,
     UserRepository,
 )
+from bson import ObjectId
+
 from tests.conftest import create_async_cursor
 
 
@@ -339,6 +340,13 @@ class TestAddSubmittedForm:
             {"_id": 1},
         )
 
+    async def test_raises_invalid_object_id_for_invalid_form_id(self, mock_mongodb):
+        """add_submitted_form raises InvalidObjectIdError for invalid ObjectId."""
+        with pytest.raises(InvalidObjectIdError):
+            await UserRepository.add_submitted_form("user1@example.com", "invalid-id")
+
+        mock_mongodb["users"].update_one.assert_not_called()
+
 
 class TestAddReceivedMail:
     """Tests for UserRepository.add_received_mail()."""
@@ -388,6 +396,13 @@ class TestAddReceivedMail:
             {"email": "user1@example.com"},
             {"_id": 1},
         )
+
+    async def test_raises_invalid_object_id_for_invalid_mail_id(self, mock_mongodb):
+        """add_received_mail raises InvalidObjectIdError for invalid ObjectId."""
+        with pytest.raises(InvalidObjectIdError):
+            await UserRepository.add_received_mail("user1@example.com", "invalid-id")
+
+        mock_mongodb["users"].update_one.assert_not_called()
 
 
 class TestGetById:

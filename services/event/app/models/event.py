@@ -18,11 +18,8 @@ class EventCreate(BaseModel):
     place: str = Field(min_length=1, max_length=200)
     speakers: list[Speaker] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
-    event_type: str | None = None
     registration_form_url: str | None = None
     image_url: str | None = None
-    tags: list[str] = Field(default_factory=list)
-    registration_form_url: str | None = None
     event_type: str = Field(min_length=1, max_length=100)
 
     @field_validator("tags")
@@ -42,12 +39,9 @@ class EventUpdate(BaseModel):
     place: str | None = Field(default=None, min_length=1, max_length=200)
     speakers: list[Speaker] | None = None
     tags: list[str] | None = None
-    event_type: str | None = None
-    registration_form_url: str | None = None
     image_url: str | None = None
-    tags: list[str] = Field(default_factory=list)
     registration_form_url: str | None = None
-    event_type: str = Field(min_length=1, max_length=100)
+    event_type: str | None = Field(default=None, min_length=1, max_length=100)
 
     @field_validator("tags")
     @classmethod
@@ -68,12 +62,9 @@ class EventInDB(BaseModel):
     date: datetime
     place: str
     speakers: list[Speaker] = Field(default_factory=list)
-    tags: list[str] = Field(default_factory=list)
-    event_type: str | None = None
     registration_form_url: str | None = None
     image_url: str | None = None
     tags: list[str] = Field(default_factory=list)
-    registration_form_url: str | None = None
     event_type: str = "general"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime | None = None
@@ -88,9 +79,6 @@ class EventResponse(BaseModel):
     date: datetime
     place: str
     speakers: list[Speaker]
-    tags: list[str]
-    event_type: str | None = None
-    registration_form_url: str | None = None
     image_url: str | None
     tags: list[str]
     registration_form_url: str | None

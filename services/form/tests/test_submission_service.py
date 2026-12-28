@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from bson import ObjectId
 
+from app.models.form import FieldCondition, FieldType, FormFieldSchema
 from app.models.submission import SubmissionCreate
 from app.services.submission_service import (
     FormNotFoundError,
@@ -15,6 +16,33 @@ from app.services.submission_service import (
 )
 
 from tests.helpers import SAMPLE_FORM_ID, create_async_cursor
+
+
+@pytest.mark.parametrize(
+    ("expected", "answer", "visible"),
+    [
+        ("IT", "IT", True),
+        ("IT", "it", True),
+        ("IT", " it ", True),
+        ("IT", "ıt", False),
+        ("IT", "İT", False),
+        ("IT", "HR", False),
+        ("IT", ["HR", "it"], True),
+        ("İ", "i", False),
+        ("İ", "i\u0307", True),
+        ("Straße", "STRASSE", True),
+    ],
+)
+def test_conditional_field_visibility(
+    expected: str, answer: str | list[str], visible: bool
+) -> None:
+    field = FormFieldSchema(
+        field_id="details",
+        field_type=FieldType.TEXT,
+        label="Details",
+        condition=FieldCondition(depends_on="team", values=[expected]),
+    )
+    assert SubmissionService._is_field_visible(field, {"team": answer}) is visible
 
 
 @pytest.fixture

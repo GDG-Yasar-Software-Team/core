@@ -15,6 +15,10 @@ cp .env.example .env.local
 bun run dev
 ```
 
+## Tests
+
+Run `bun run test --run` for a single Vitest pass or `bun run test` for watch mode.
+
 ## Environment
 
 ```bash
@@ -38,7 +42,7 @@ src/
 
 ```bash
 # Run regression tests (regex syntax and form schema validation)
-bun run test
+bun run test --run
 
 # Lint code
 bun run lint

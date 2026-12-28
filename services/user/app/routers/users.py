@@ -2,7 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth.api_key import verify_api_key
 from app.models.user import SubscribedEmailsResponse, User, UserResponse
-from app.repositories.user_repository import DuplicateEmailError, UserNotFoundError
+from app.repositories.user_repository import (
+    DuplicateEmailError,
+    InvalidObjectIdError,
+    UserNotFoundError,
+)
 from app.services.user_service import UserService
 
 router = APIRouter(
@@ -52,6 +56,8 @@ async def record_form_submission(email: str, form_id: str) -> dict[str, str]:
     try:
         await UserService.record_form_submission(email, form_id)
         return {"status": "ok"}
+    except InvalidObjectIdError:
+        raise HTTPException(status_code=400, detail="Invalid form ID format")
     except UserNotFoundError:
         raise HTTPException(status_code=404, detail=f"User not found: {email}")
 
@@ -62,5 +68,7 @@ async def record_mail_received(email: str, mail_id: str) -> dict[str, str]:
     try:
         await UserService.record_mail_received(email, mail_id)
         return {"status": "ok"}
+    except InvalidObjectIdError:
+        raise HTTPException(status_code=400, detail="Invalid mail ID format")
     except UserNotFoundError:
         raise HTTPException(status_code=404, detail=f"User not found: {email}")

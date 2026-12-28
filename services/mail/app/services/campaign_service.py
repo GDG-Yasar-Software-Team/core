@@ -206,6 +206,7 @@ class CampaignService:
         if not unsubscribe_url_base:
             unsubscribe_url_base = f"{settings.BASE_URL.rstrip('/')}/unsubscribe"
 
+        sending_started = False
         try:
             emails = prefetched_emails
             if emails is None:
@@ -237,7 +238,7 @@ class CampaignService:
                 await CampaignRepository.add_execution(
                     campaign_id, execution, scheduled_time
                 )
-                await cls._update_final_status(campaign)
+                await cls._update_final_status(campaign_id)
                 return TriggerResult(
                     campaign_id=campaign_id,
                     sent_count=0,
@@ -253,6 +254,7 @@ class CampaignService:
                     progress.failed_count = failed
                     await CampaignRepository.update_progress(campaign_id, progress)
 
+            sending_started = True
             results = await EmailService.send_bulk(
                 recipients=emails,
                 subject=subject,
@@ -289,8 +291,7 @@ class CampaignService:
                 campaign_id, execution, scheduled_time
             )
 
-            campaign = await CampaignRepository.get_by_id(campaign_id)
-            await cls._update_final_status(campaign)
+            await cls._update_final_status(campaign_id)
 
             progress.sent_count = sent_count
             progress.failed_count = failed_count
@@ -315,7 +316,38 @@ class CampaignService:
             logger.error(
                 "Campaign execution failed", campaign_id=campaign_id, error=str(e)
             )
-            await CampaignRepository.update_status(campaign_id, CampaignStatus.FAILED)
+            now = datetime.now(timezone.utc)
+            retry_window = timedelta(
+                minutes=settings.SCHEDULED_SEND_RETRY_WINDOW_MINUTES
+            )
+            if not sending_started and (
+                scheduled_time is None or now - scheduled_time <= retry_window
+            ):
+                # Nobody got an email yet: keep the campaign scheduled so the
+                # scheduler retries this send (or the later sends) next minute.
+                status = (
+                    CampaignStatus.SCHEDULED
+                    if cls._has_pending_sends(campaign)
+                    else CampaignStatus.FAILED
+                )
+                await CampaignRepository.update_status(campaign_id, status)
+            else:
+                # Emails went out, or the send is too late to retry: mark it
+                # done with the error so nobody gets it twice and later sends run.
+                execution = ExecutionRecord(
+                    scheduled_time=scheduled_time,
+                    subject_used=subject,
+                    started_at=started_at,
+                    completed_at=now,
+                    is_manual_trigger=scheduled_time is None,
+                    error=str(e),
+                )
+                await CampaignRepository.add_execution(
+                    campaign_id, execution, scheduled_time
+                )
+                await cls._update_final_status(campaign_id)
+            # Clear progress last: stale recovery needs it to find this run
+            # if one of the writes above fails.
             await CampaignRepository.clear_progress(campaign_id)
             raise
 
@@ -414,10 +446,17 @@ class CampaignService:
                 error=str(e),
             )
             try:
-                await CampaignRepository.update_status(
-                    campaign_id, CampaignStatus.FAILED
-                )
-                await CampaignRepository.clear_progress(campaign_id)
+                campaign = await CampaignRepository.get_by_id(campaign_id)
+                # Only release a run still stuck in in_progress; otherwise
+                # execute_campaign already set the right status.
+                if campaign and campaign.status == CampaignStatus.IN_PROGRESS:
+                    status = (
+                        CampaignStatus.SCHEDULED
+                        if cls._has_pending_sends(campaign)
+                        else CampaignStatus.FAILED
+                    )
+                    await CampaignRepository.update_status(campaign_id, status)
+                    await CampaignRepository.clear_progress(campaign_id)
             except Exception as cleanup_error:
                 logger.error(
                     "Failed to cleanup campaign after background failure",
@@ -426,36 +465,44 @@ class CampaignService:
                 )
 
     @classmethod
-    async def _update_final_status(cls, campaign: CampaignInDB) -> None:
-        """Update campaign status based on executions and scheduled sends."""
-        campaign = await CampaignRepository.get_by_id(str(campaign.id))
-        if campaign is None:
-            return
-
+    def _has_pending_sends(cls, campaign: CampaignInDB) -> bool:
+        """True if any scheduled send has not been executed yet."""
         executed_times_utc = {
             cls._normalize_datetime(executed) for executed in campaign.executed_times
         }
-        all_executed = all(
-            cls._normalize_datetime(send.time) in executed_times_utc
+        return any(
+            cls._normalize_datetime(send.time) not in executed_times_utc
             for send in campaign.scheduled_sends
         )
 
-        has_failures = any(e.failed_count > 0 for e in campaign.executions)
-        all_failed = (
-            all(e.sent_count == 0 and e.failed_count > 0 for e in campaign.executions)
-            if campaign.executions
-            else False
-        )
+    @classmethod
+    def _decide_status(cls, campaign: CampaignInDB) -> CampaignStatus:
+        """Decide a campaign's status from its pending sends and run history.
 
-        if all_failed:
-            status = CampaignStatus.FAILED
-        elif all_executed or not campaign.scheduled_sends:
-            status = (
-                CampaignStatus.PARTIALLY_COMPLETED
-                if has_failures
-                else CampaignStatus.COMPLETED
+        Pending sends are checked first: one failed run must never stop the
+        campaign's later scheduled sends, because the scheduler only picks up
+        campaigns that are ``scheduled``.
+        """
+        if cls._has_pending_sends(campaign):
+            return CampaignStatus.SCHEDULED
+
+        def run_failed(execution: ExecutionRecord) -> bool:
+            return execution.error is not None or (
+                execution.sent_count == 0 and execution.failed_count > 0
             )
-        else:
-            status = CampaignStatus.SCHEDULED
 
-        await CampaignRepository.update_status(str(campaign.id), status)
+        if campaign.executions and all(run_failed(e) for e in campaign.executions):
+            return CampaignStatus.FAILED
+        if any(e.failed_count > 0 or e.error is not None for e in campaign.executions):
+            return CampaignStatus.PARTIALLY_COMPLETED
+        return CampaignStatus.COMPLETED
+
+    @classmethod
+    async def _update_final_status(cls, campaign_id: str) -> None:
+        """Update campaign status based on executions and scheduled sends."""
+        campaign = await CampaignRepository.get_by_id(campaign_id)
+        if campaign is None:
+            return
+
+        status = cls._decide_status(campaign)
+        await CampaignRepository.update_status(campaign_id, status)

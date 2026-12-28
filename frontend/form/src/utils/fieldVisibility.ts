@@ -1,7 +1,9 @@
+import { caseFold } from "unicode-case-folding";
 import type { FieldConditionValue, FormFieldSchema } from "../types";
 
 function normalizeString(value: string): string {
-	return value.trim().toLocaleLowerCase("tr-TR");
+	// Match the form service's strip().casefold() regardless of the UI locale.
+	return caseFold(value.trim());
 }
 
 function valuesMatch(left: unknown, right: FieldConditionValue): boolean {

@@ -50,6 +50,7 @@ cp .env.example .env
 | `RATE_LIMIT_MIN_DELAY`             | Min delay between emails (sec) | `2.0`                       |
 | `RATE_LIMIT_MAX_DELAY`             | Max delay between emails (sec) | `6.0`                       |
 | `SCHEDULER_CHECK_INTERVAL_MINUTES` | Scheduler check frequency      | `1`                         |
+| `SCHEDULED_SEND_RETRY_WINDOW_MINUTES` | Minutes a scheduled send that crashed before sending is retried (0 = never) | `120` |
 
 > [!WARNING]
 > **Production Deployment:** You MUST set `BASE_URL` to your production domain (e.g., `https://mail.gdg.com`) and `UNSUBSCRIBE_SECRET_KEY` to a cryptographically secure random value. The service will refuse to start in production mode with default values.

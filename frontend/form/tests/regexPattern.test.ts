@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import type { FormFieldSchema } from "../src/types";
 import { buildFormSchema } from "../src/utils/buildFormSchema";
 import { isValidRegexPattern } from "../src/utils/regexPattern";
