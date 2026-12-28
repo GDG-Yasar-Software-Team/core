@@ -12,7 +12,7 @@
 		"lint:fix": "biome check --write .",
 		"format": "biome format --write .",
 		"test": "vitest run src/test/unit",
-		"test:scan": "vitest run src/test/scannability --testTimeout 600000"
+		"test:scan": "vitest run src/test/scannability --reporter=verbose"
 	},
 	"dependencies": {
 		"qrcode.react": "^4.2.0",

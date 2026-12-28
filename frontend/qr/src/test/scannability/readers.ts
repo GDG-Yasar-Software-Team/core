@@ -5,13 +5,12 @@ import type cvModule from "@techstark/opencv-js";
 import { scanRGBABuffer } from "@undecaf/zbar-wasm";
 import jsQR from "jsqr";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
-import type { RgbaImage } from "./render";
+import type { TestQrImage } from "./generateTestQrImage";
 
 type Reader = {
 	name: string;
-	decode(image: RgbaImage): Promise<string | null>;
-	/** Frees the reader's memory. Only OpenCV needs it. */
-	close?(): void;
+	/** Returns the text in the QR code. Empty or undefined means it found nothing. */
+	read(image: TestQrImage): Promise<string | undefined>;
 };
 
 const ZXING_WASM = join(
@@ -19,107 +18,54 @@ const ZXING_WASM = join(
 	"../../../node_modules/zxing-wasm/dist/reader/zxing_reader.wasm",
 );
 
-type Cv = typeof cvModule;
-type Mat = InstanceType<Cv["Mat"]>;
-type Detector = {
-	detectAndDecode(image: Mat): unknown;
-	delete(): void;
-};
-
-async function loadOpenCv(): Promise<Cv> {
+export async function loadReaders(): Promise<Reader[]> {
+	// Load the wasm from node_modules instead of the default CDN, and fail loudly if it cannot load.
+	await prepareZXingModule({
+		overrides: { wasmBinary: new Uint8Array(readFileSync(ZXING_WASM)).buffer },
+		fireImmediately: true,
+	});
 	// The package exports a Promise, which breaks when Vitest wraps the import. require() does not wrap it.
-	return await createRequire(import.meta.url)("@techstark/opencv-js");
-}
-
-/** Copies the image into OpenCV's own format. The caller has to delete() the result. */
-function toGrayMat(cv: Cv, image: RgbaImage): Mat {
-	const rgba = cv.matFromArray(
-		image.height,
-		image.width,
-		cv.CV_8UC4,
-		Array.from(image.data),
+	const cv: typeof cvModule = await createRequire(import.meta.url)(
+		"@techstark/opencv-js",
 	);
-	// matFromArray makes an RGBA Mat, but OpenCV assumes BGR order, so convert explicitly.
-	const gray = new cv.Mat();
-	cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY);
-	rgba.delete();
-	return gray;
-}
+	// Not QRCodeDetector, the older one: with a little camera grain in a dark photo, it misses codes
+	// at random, whatever the color.
+	const opencv = new cv.QRCodeDetectorAruco();
 
-/** Uses the same detector for every image, until close() is called. */
-function opencvReader(cv: Cv, name: string, detector: Detector): Reader {
-	return {
-		name,
-		async decode(image) {
-			const gray = toGrayMat(cv, image);
-			const text = String(detector.detectAndDecode(gray));
-			gray.delete();
-			return text === "" ? null : text;
+	return [
+		{
+			name: "jsQR",
+			read: async ({ data, width, height }) => jsQR(data, width, height)?.data,
 		},
-		close: () => detector.delete(),
-	};
-}
-
-let cached: Promise<Reader[]> | null = null;
-
-/** Loads the readers the first time and gives the same ones after that. */
-export function getReaders(): Promise<Reader[]> {
-	cached ??= (async () => {
-		const cv = await loadOpenCv();
-		// Load the wasm from node_modules instead of the default CDN, and fail loudly if it cannot load.
-		await prepareZXingModule({
-			overrides: {
-				wasmBinary: new Uint8Array(readFileSync(ZXING_WASM)).buffer,
+		{
+			name: "ZXing",
+			async read(image) {
+				const imageData = { ...image, colorSpace: "srgb" } as ImageData;
+				const results = await readBarcodes(imageData, { formats: ["QRCode"] });
+				return results.find((result) => result.isValid)?.text;
 			},
-			fireImmediately: true,
-		});
-		const readers: Reader[] = [
-			{
-				name: "jsQR",
-				async decode(image) {
-					return jsQR(image.data, image.width, image.height)?.data ?? null;
-				},
+		},
+		{
+			name: "zbar",
+			async read({ data, width, height }) {
+				const buffer = data.buffer as ArrayBuffer;
+				const symbols = await scanRGBABuffer(buffer, width, height);
+				return symbols[0]?.decode();
 			},
-			{
-				name: "ZXing",
-				async decode(image) {
-					const results = await readBarcodes(
-						{
-							data: image.data,
-							width: image.width,
-							height: image.height,
-							colorSpace: "srgb",
-						} as ImageData,
-						{ formats: ["QRCode"] },
-					);
-					return results.find((r) => r.isValid)?.text ?? null;
-				},
+		},
+		{
+			name: "OpenCV",
+			async read({ data, width, height }) {
+				const rgba = new cv.Mat(height, width, cv.CV_8UC4);
+				const gray = new cv.Mat();
+				rgba.data.set(data);
+				cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY);
+				const text = String(opencv.detectAndDecode(gray));
+				// OpenCV does not free its memory by itself.
+				rgba.delete();
+				gray.delete();
+				return text;
 			},
-			{
-				name: "zbar",
-				async decode(image) {
-					const symbols = await scanRGBABuffer(
-						image.data.buffer as ArrayBuffer,
-						image.width,
-						image.height,
-					);
-					return symbols[0]?.decode() ?? null;
-				},
-			},
-			opencvReader(cv, "OpenCV QRCodeDetector", new cv.QRCodeDetector()),
-			opencvReader(
-				cv,
-				"OpenCV QRCodeDetectorAruco",
-				new cv.QRCodeDetectorAruco(),
-			),
-		];
-		return readers;
-	})();
-	return cached;
-}
-
-/** Call when all tests are done. */
-export async function closeReaders(): Promise<void> {
-	for (const reader of (await cached) ?? []) reader.close?.();
-	cached = null;
+		},
+	];
 }
