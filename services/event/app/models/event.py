@@ -43,6 +43,23 @@ class EventUpdate(BaseModel):
     registration_form_url: str | None = None
     event_type: str | None = Field(default=None, min_length=1, max_length=100)
 
+    @field_validator(
+        "title",
+        "description",
+        "date",
+        "place",
+        "speakers",
+        "tags",
+        "event_type",
+        mode="before",
+    )
+    @classmethod
+    def reject_explicit_null(cls, value: object) -> object:
+        """Allow omission, but reject null for fields that are required in storage."""
+        if value is None:
+            raise ValueError("Field must not be null")
+        return value
+
     @field_validator("tags")
     @classmethod
     def validate_tags(cls, v: list[str] | None) -> list[str] | None:

@@ -200,6 +200,31 @@ class TestEventCreate:
 class TestEventUpdate:
     """Tests for EventUpdate model."""
 
+    @pytest.mark.parametrize(
+        "field",
+        ["title", "description", "date", "place", "speakers", "tags", "event_type"],
+    )
+    def test_rejects_explicit_null(self, field: str) -> None:
+        """Omittable fields that are required in storage cannot be cleared."""
+        with pytest.raises(ValidationError, match="must not be null"):
+            EventUpdate.model_validate({field: None})
+
+    @pytest.mark.parametrize("field", ["image_url", "registration_form_url"])
+    def test_nullable_url_can_be_cleared(self, field: str) -> None:
+        update = EventUpdate.model_validate({field: None})
+        assert update.model_dump(exclude_unset=True) == {field: None}
+
+    def test_omitted_fields_are_not_serialized(self) -> None:
+        assert EventUpdate().model_dump(exclude_unset=True) == {}
+        assert EventUpdate(title="New title").model_dump(exclude_unset=True) == {
+            "title": "New title"
+        }
+
+    @pytest.mark.parametrize("field", ["speakers", "tags"])
+    def test_empty_lists_remain_valid(self, field: str) -> None:
+        update = EventUpdate.model_validate({field: []})
+        assert update.model_dump(exclude_unset=True) == {field: []}
+
     def test_all_fields_optional(self):
         """Empty EventUpdate is valid — all fields optional."""
         update = EventUpdate()
