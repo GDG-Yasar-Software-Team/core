@@ -37,6 +37,9 @@ src/
 ## Code Quality
 
 ```bash
+# Run regression tests (regex syntax and form schema validation)
+bun run test
+
 # Lint code
 bun run lint
 

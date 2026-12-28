@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Self
 
@@ -61,9 +61,8 @@ class FormFieldSchema(BaseModel):
             FieldType.RADIO,
             FieldType.DEPARTMENT,
         }
-        if self.field_type in choice_types:
-            if not self.options:
-                raise ValueError(f"{self.field_type} requires non-empty options")
+        if self.field_type in choice_types and not self.options:
+            raise ValueError(f"{self.field_type} requires non-empty options")
         if self.condition and self.condition.depends_on == self.field_id:
             raise ValueError("Field condition cannot depend on itself")
         return self
@@ -79,9 +78,8 @@ class FormCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_dates(self) -> Self:
-        if self.start_date and self.deadline:
-            if self.deadline <= self.start_date:
-                raise ValueError("Deadline must be after start date")
+        if self.start_date and self.deadline and self.deadline <= self.start_date:
+            raise ValueError("Deadline must be after start date")
         return self
 
     @model_validator(mode="after")
@@ -168,7 +166,7 @@ class FormListResponse(BaseModel):
 
 class FormInDB(FormCreate):
     id: PyObjectId = Field(alias="_id")
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     view_count: int = 0
     submission_count: int = 0

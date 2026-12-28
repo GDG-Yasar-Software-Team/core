@@ -17,6 +17,26 @@ on:
       - "frontend/**/*.jsx"
 
 jobs:
+  form-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/form
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install form dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Test form validation
+        run: bun run test
+
+      - name: Build form frontend
+        run: bun run build
+
   lint:
     runs-on: ubuntu-latest
     steps:
