@@ -50,6 +50,11 @@ pre-commit install
 
 Hooks run automatically on commit. If blocked, fix issues and commit again.
 
+CI and pre-commit pin Ruff to `0.15.5` and Biome to `2.4.9`, matching the
+form backend and frontend lockfiles. This keeps local and CI checks reproducible.
+When upgrading these tools, update the workflow pins, hook revisions, and relevant
+lockfiles together, then run the full lint and format checks before pushing.
+
 ## Questions?
 
 Ask the team! We're here to help.

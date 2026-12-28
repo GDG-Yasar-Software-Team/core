@@ -18,7 +18,10 @@ function slugify(text: string): string {
 }
 
 type NumericValidationKey =
-	"min_length" | "max_length" | "min_value" | "max_value";
+	| "min_length"
+	| "max_length"
+	| "min_value"
+	| "max_value";
 
 const NUMBER_VALIDATION_FIELDS: { key: NumericValidationKey; label: string }[] =
 	[
