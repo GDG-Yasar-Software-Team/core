@@ -28,8 +28,10 @@ import type {
 import { ApiClientError } from "../utils/apiClientError";
 import { buildFormSchema } from "../utils/buildFormSchema";
 import { isQuestionVisible } from "../utils/fieldVisibility";
+import { getFormAvailability } from "../utils/formAvailability";
 import {
 	getSupportEmail,
+	messageForFormAvailability,
 	messageForPublicFormSubmitError,
 	messagesForFormLoadError,
 } from "../utils/publicFormMessages";
@@ -314,6 +316,7 @@ function applyUserAutofill(
 const FormSubmissionPage = () => {
 	const { formId } = useParams<{ formId: string }>();
 	const { form, isLoading, error } = useFormDetails(formId);
+	const availability = form ? getFormAvailability(form) : "open";
 	const [respondentEmail, setRespondentEmail] = useState("");
 	const [submissionError, setSubmissionError] = useState<string | null>(null);
 	const [showSuccessAlert, setShowSuccessAlert] = useState(false);
@@ -328,8 +331,11 @@ const FormSubmissionPage = () => {
 	);
 
 	const schema = useMemo(
-		() => (form ? buildFormSchema(nonEmailQuestions) : null),
-		[form, nonEmailQuestions],
+		() =>
+			form && availability === "open"
+				? buildFormSchema(nonEmailQuestions)
+				: null,
+		[form, nonEmailQuestions, availability],
 	);
 
 	const {
@@ -408,7 +414,8 @@ const FormSubmissionPage = () => {
 	}, [form, respondentEmail, setValue]);
 
 	useEffect(() => {
-		if (!form) {
+		if (!form || availability !== "open") {
+			lookupRequestRef.current += 1;
 			return;
 		}
 
@@ -446,12 +453,17 @@ const FormSubmissionPage = () => {
 		return () => {
 			window.clearTimeout(timeoutId);
 		};
-	}, [form, respondentEmail, setValue]);
+	}, [form, respondentEmail, setValue, availability]);
 
 	const canFillForm = hasEmailShape(respondentEmail.trim().toLowerCase());
 
 	const onSubmit: SubmitHandler<FormValues> = async (values) => {
 		if (!form) {
+			return;
+		}
+		const currentAvailability = getFormAvailability(form);
+		if (currentAvailability !== "open") {
+			setSubmissionError(messageForFormAvailability(currentAvailability));
 			return;
 		}
 
@@ -547,6 +559,18 @@ const FormSubmissionPage = () => {
 							adresinden bizimle iletişime geçebilirsiniz.
 						</p>
 					)}
+				</div>
+			</div>
+		);
+	}
+
+	if (availability !== "open" && !showSuccessAlert) {
+		return (
+			<div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+				<div className="text-center max-w-md" role="status">
+					<p className="text-gray-700 text-lg font-semibold">
+						{messageForFormAvailability(availability)}
+					</p>
 				</div>
 			</div>
 		);

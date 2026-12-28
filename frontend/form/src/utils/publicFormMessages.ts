@@ -1,5 +1,6 @@
 import type { FormLoadErrorKind } from "../hooks/useFormDetails";
 import { ApiClientError, getErrorCode } from "./apiClientError";
+import type { FormAvailability } from "./formAvailability";
 
 const SUPPORT_EMAIL =
 	import.meta.env.VITE_SUPPORT_EMAIL || "gdgoncampus.yu@gmail.com";
@@ -55,6 +56,13 @@ const SUBMIT_ERROR_MESSAGES: Record<string, string> = {
 
 const GENERIC_SUBMIT =
 	"Gönderiminiz alınamadı. Lütfen bilgilerinizi kontrol edip tekrar deneyin.";
+
+/** Reuse submit-validation copy when a loaded form is already unavailable. */
+export function messageForFormAvailability(
+	availability: Exclude<FormAvailability, "open">,
+): string {
+	return SUBMIT_ERROR_MESSAGES[availability];
+}
 
 /**
  * Maps API errors to safe Turkish copy for the public form submission flow.
