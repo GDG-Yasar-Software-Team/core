@@ -6,29 +6,29 @@ Frontend-only QR code generator for GDG on Campus Yaşar University. Runs entire
 
 ```bash
 bun install
-bun dev          # http://localhost:3002
-bun run build    # type-check and build
-bun run lint     # Biome
-bun run test     # unit tests (Vitest)
+bun dev            # http://localhost:3002
+bun run build      # type-check and build
+bun run lint       # Biome
+bun run test       # unit tests (Vitest)
+bun run test:scan  # scannability test, see below
 ```
 
 From the repo root: `make run-qr-frontend`, `make test-qr-frontend`.
 
 ## Scannability test
 
-`bun run test:scan` checks that every palette color still scans. For each color in `PALETTE`, with and without the center image, it renders the QR code (with `@resvg/resvg-js`) at 1024 px and 300 px under eight conditions (clean, blur 1 px, blur 2 px, rotate 5°, rotate 10°, and three combinations of blur and rotation) and decodes it with five readers: jsQR, ZXing, zbar, OpenCV `QRCodeDetector` and OpenCV `QRCodeDetectorAruco`. Every reader must decode the exact URL. A failure lists every failing combination (condition, size, reader).
+`bun run test:scan` checks how dark the background color may get. It makes photo-like pictures of the QR code and reads them with jsQR, ZXing, zbar and OpenCV.
 
-It also checks a 200-character link at 1024 px. Longer links make a denser code: the app accepts up to 1273 characters, but from about 300 not every reader can read it. Print long links large.
+The palette and the darkest colors of the picker have to scan in every preset (a dark room, bright light and so on). Each color is its own test, named with its hex and contrast. A failure lists the reader and the preset. The colors and presets are in `src/test/scannability/config.ts`.
 
-It takes several minutes (OpenCV is slow), so it is not part of `bun run test` or CI. Run it locally: after adding a color to `PALETTE`, or changing the center image size or error correction.
+If a color fails, raise `MIN_CONTRAST` so the picker no longer offers it. Do not make a preset easier just to get a pass. The test does not notice when `MIN_CONTRAST` is higher than it needs to be.
 
-Known failures: all 14 palette tests fail, for every color, white included, so the color is not the cause. Everything else must pass.
+It takes about half a minute and is not part of `bun run test` or CI. Run it after changing `MIN_CONTRAST`, `PALETTE`, the center image size or the error correction.
 
-- OpenCV `QRCodeDetectorAruco` cannot read the code at 300 px with the 2 px blur and 5° rotation.
-- OpenCV `QRCodeDetector` cannot read the code without the center image at 1024 px, rotated 5°, with or without the 1 px blur.
+The app accepts links up to 1273 characters, but the test only goes up to 200. Long links make a denser code, so print them large.
 
 ## Custom colors
 
 The page opens with the first palette color.
 
-The color picker allows any background with a contrast of at least 4.5:1 against the black modules (`MIN_CONTRAST` in `src/qr/contrast.ts`). This is a simple rule, not a scan guarantee: custom colors are not covered by the scannability test.
+The color picker allows any background with a contrast of at least 5.5:1 against the black modules (`MIN_CONTRAST` in `src/qr/contrast.ts`). The limit comes from the scannability test. It is not a guarantee for every phone.

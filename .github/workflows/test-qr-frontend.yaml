@@ -26,6 +26,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      # Unit tests only. The scan test is too slow for CI.
+      # Unit tests only. The scan test is run by hand, see the README.
       - name: Run qr unit tests
         run: bun run test
