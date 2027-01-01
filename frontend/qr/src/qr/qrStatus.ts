@@ -1,4 +1,5 @@
 import { normalizeUrl } from "./normalizeUrl";
+import { removeTracking } from "./removeTracking";
 
 // How long to wait after the last key press before making the QR code. Pasting skips the wait.
 export const INPUT_DEBOUNCE_MS = 300;
@@ -16,5 +17,6 @@ export function getQrStatus(input: string, settledInput: string): QrStatus {
 	if (input.trim() === "") return { kind: "empty" };
 	if (input !== settledInput) return { kind: "pending" };
 	const url = normalizeUrl(settledInput);
-	return url === null ? { kind: "invalid" } : { kind: "ready", url };
+	if (url === null) return { kind: "invalid" };
+	return { kind: "ready", url: removeTracking(url) };
 }

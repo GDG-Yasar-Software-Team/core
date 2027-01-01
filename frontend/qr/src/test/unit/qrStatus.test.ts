@@ -21,6 +21,14 @@ describe("getQrStatus", () => {
 		});
 	});
 
+	test("ready url has no tracking parameters", () => {
+		const input = "x.com/?id=1&utm_source=ig";
+		expect(getQrStatus(input, input)).toEqual({
+			kind: "ready",
+			url: "https://x.com/?id=1",
+		});
+	});
+
 	test("settled invalid input is invalid", () => {
 		expect(getQrStatus("hello", "hello")).toEqual({ kind: "invalid" });
 	});

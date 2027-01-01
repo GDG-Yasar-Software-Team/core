@@ -15,6 +15,10 @@ bun run test:scan  # scannability test, see below
 
 From the repo root: `make run-qr-frontend`, `make test-qr-frontend`.
 
+## Tracking parameters
+
+The app removes parameters like `utm_source` and `fbclid` from links, because a shorter link makes a simpler QR code. The rest of the link stays as typed. The list is in `src/qr/removeTracking.ts`.
+
 ## Scannability test
 
 `bun run test:scan` checks how dark the background color may get. It makes photo-like pictures of the QR code and reads them with jsQR, ZXing, zbar and OpenCV.
