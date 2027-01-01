@@ -15,6 +15,12 @@ mail:
           - services/mail/*
           - services/mail/**/*
 
+qr:
+  - changed-files:
+      - any-glob-to-any-file:
+          - frontend/qr/*
+          - frontend/qr/**/*
+
 user:
   - changed-files:
       - any-glob-to-any-file:
